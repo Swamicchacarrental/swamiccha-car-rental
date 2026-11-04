@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
 import {
   CalendarDays,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  List,
   CarFront,
   IndianRupee,
   LogOut,
@@ -14,6 +19,7 @@ import {
   Wallet,
   RefreshCw,
   AlertCircle,
+  Pencil,
 } from "lucide-react";
 import { callAppsScript } from "../services/appsScript";
 
@@ -45,7 +51,14 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
-
+const [viewMode, setViewMode] = useState("table");
+const [currentMonth, setCurrentMonth] = useState(new Date());
+const [selectedBooking, setSelectedBooking] = useState(null);
+const [editBooking, setEditBooking] = useState(null);
+const [payAmount, setPayAmount] = useState("");
+const [depositReturned, setDepositReturned] = useState(false);
+const [saving, setSaving] = useState(false);
+const [saveError, setSaveError] = useState("");
   async function loadBookings() {
     setLoading(true);
     setError("");
@@ -68,6 +81,37 @@ export default function AdminDashboard() {
     loadBookings();
   }, []);
 
+  function openEdit(b) {
+    setEditBooking(b);
+    setPayAmount("");
+    setDepositReturned(false);
+    setSaveError("");
+  }
+
+  async function saveEdit() {
+    const add = Number(payAmount || 0);
+    if (add < 0 || add > Number(editBooking.pending || 0)) {
+      setSaveError("Amount must be between 0 and " + inr(editBooking.pending));
+      return;
+    }
+    setSaving(true);
+    setSaveError("");
+    try {
+      const result = await callAppsScript("updateBooking", {
+        id: editBooking.id,
+        addReceived: add,
+        depositReturned,
+      });
+      if (!result.success) throw new Error(result.message || "Update failed.");
+      setEditBooking(null);
+      await loadBookings();
+    } catch (err) {
+      setSaveError(err.message || "Update failed.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const totalBookings = loading ? "…" : summary ? summary.totalBookings : 0;
   const totalAmount = loading ? "…" : inr(summary?.totalAmount);
 
@@ -81,7 +125,54 @@ export default function AdminDashboard() {
         .includes(q)
     );
   }, [bookings, query]);
+const calendarYear = currentMonth.getFullYear();
+const calendarMonth = currentMonth.getMonth();
 
+const firstDay = new Date(calendarYear, calendarMonth, 1).getDay();
+
+const totalDays = new Date(
+  calendarYear,
+  calendarMonth + 1,
+  0
+).getDate();
+
+const monthName = currentMonth.toLocaleString("en-IN", {
+  month: "long",
+  year: "numeric",
+});
+
+const parseBookingDate = (value) => {
+  if (!value) return null;
+
+  const str = String(value).trim();
+
+  let date;
+
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    const [y, m, d] = str.substring(0, 10).split("-").map(Number);
+    date = new Date(y, m - 1, d);
+  } else if (/^\d{2}\/\d{2}\/\d{4}$/.test(str)) {
+    const [d, m, y] = str.split("/").map(Number);
+    date = new Date(y, m - 1, d);
+  } else {
+    date = new Date(str);
+  }
+
+  return Number.isNaN(date.getTime())
+    ? null
+    : new Date(date.getFullYear(), date.getMonth(), date.getDate());
+};
+
+const calendarBookings = (day) => {
+  const date = new Date(calendarYear, calendarMonth, day);
+
+  return visible.filter((b) => {
+    const pickup = parseBookingDate(b.pickup);
+    const returnDate = parseBookingDate(b.returnDate);
+
+    return pickup && returnDate && date >= pickup && date <= returnDate;
+  });
+};
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#07080c] text-white">
       {/* ambient glow */}
@@ -197,6 +288,33 @@ export default function AdminDashboard() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <h3 className="text-xl font-semibold">Recent bookings</h3>
+              <div className="flex gap-2">
+
+  <button
+    onClick={() => setViewMode("table")}
+    className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm ${
+      viewMode === "table"
+        ? "bg-amber-400 text-black"
+        : "border border-white/10 text-zinc-400"
+    }`}
+  >
+    <List size={16} />
+    Table
+  </button>
+
+  <button
+    onClick={() => setViewMode("calendar")}
+    className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm ${
+      viewMode === "calendar"
+        ? "bg-amber-400 text-black"
+        : "border border-white/10 text-zinc-400"
+    }`}
+  >
+    <Calendar size={16} />
+    Calendar
+  </button>
+
+</div>
               <button
                 type="button"
                 onClick={loadBookings}
@@ -233,7 +351,128 @@ export default function AdminDashboard() {
               <AlertCircle size={18} className="mt-0.5 shrink-0" />
               {error}
             </p>
-          ) : visible.length === 0 ? (
+          ) : viewMode === "calendar" ? (
+
+  <div className="mt-6">
+
+    {/* Calendar Header */}
+    <div className="mb-6 flex items-center justify-between">
+      <h3 className="text-xl font-bold text-amber-300">
+        {monthName}
+      </h3>
+
+      <div className="flex gap-2">
+        <button
+          onClick={() => setCurrentMonth(
+            new Date(calendarYear, calendarMonth - 1, 1)
+          )}
+          className="rounded-xl border border-white/10 p-2"
+        >
+          <ChevronLeft size={18} />
+        </button>
+
+        <button
+          onClick={() => setCurrentMonth(new Date())}
+          className="rounded-xl border border-white/10 px-3 text-sm"
+        >
+          Today
+        </button>
+
+        <button
+          onClick={() => setCurrentMonth(
+            new Date(calendarYear, calendarMonth + 1, 1)
+          )}
+          className="rounded-xl border border-white/10 p-2"
+        >
+          <ChevronRight size={18} />
+        </button>
+      </div>
+    </div>
+
+    {/* Weekdays */}
+    <div className="grid grid-cols-7 gap-2">
+      {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(day => (
+        <div key={day} className="py-3 text-center text-sm text-zinc-400">
+          {day}
+        </div>
+      ))}
+
+      {Array.from({ length: firstDay }).map((_, i) => (
+        <div key={`empty-${i}`} />
+      ))}
+
+      {Array.from({ length: totalDays }, (_, i) => {
+        const day = i + 1;
+        const dayBookings = calendarBookings(day);
+
+        const isToday =
+          new Date().toDateString() ===
+          new Date(calendarYear, calendarMonth, day).toDateString();
+
+        return (
+          <div
+            key={day}
+            className={`min-h-28 rounded-xl border p-2 ${
+              dayBookings.length
+                ? "border-amber-400/40 bg-amber-400/10"
+                : "border-white/10 bg-white/[0.03]"
+            } ${isToday ? "ring-2 ring-emerald-400" : ""}`}
+          >
+            <div className={`mb-2 flex h-7 w-7 items-center justify-center rounded-lg text-sm ${
+              dayBookings.length
+                ? "bg-amber-400 font-bold text-black"
+                : isToday
+                  ? "bg-emerald-400 text-black"
+                  : "text-zinc-300"
+            }`}>
+              {day}
+            </div>
+
+            {dayBookings.slice(0, 3).map(b => (
+              <button
+                key={b.id}
+                onClick={() => setSelectedBooking(b)}
+                className="mb-1 w-full truncate rounded bg-amber-400/20 px-1 py-1 text-left text-[10px] text-amber-200"
+              >
+                {b.customer}
+              </button>
+            ))}
+
+            {dayBookings.length > 3 && (
+              <p className="text-[10px] text-zinc-400">
+                +{dayBookings.length - 3} more
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </div>
+
+    {/* Booking Details */}
+    {selectedBooking && (
+      <div className="mt-6 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-5">
+        <div className="flex justify-between">
+          <h3 className="font-semibold text-amber-300">
+            Booking Details
+          </h3>
+          <button onClick={() => setSelectedBooking(null)}>
+            Close
+          </button>
+        </div>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <p>Booking ID: {selectedBooking.id}</p>
+          <p>Customer: {selectedBooking.customer}</p>
+          <p>Pickup: {selectedBooking.pickup}</p>
+          <p>Return: {selectedBooking.returnDate}</p>
+          <p>Location: {selectedBooking.location}</p>
+          <p>Total: {inr(selectedBooking.total)}</p>
+        </div>
+      </div>
+    )}
+  </div>
+
+) : visible.length === 0 ? (
             <div className="mt-6">
               {/* skeleton rows */}
               <div className="space-y-3">
@@ -261,6 +500,7 @@ export default function AdminDashboard() {
               <table className="w-full min-w-[1500px] text-left text-sm">
                 <thead className="text-zinc-400">
                   <tr className="border-b border-white/10">
+                    <th className="py-3 pr-4 font-medium">Action</th>
                     <th className="py-3 pr-4 font-medium">Booking ID</th>
                     <th className="py-3 pr-4 font-medium">Customer</th>
                     <th className="py-3 pr-4 font-medium">Pickup</th>
@@ -284,6 +524,14 @@ export default function AdminDashboard() {
                       key={b.id}
                       className="border-b border-white/5 transition hover:bg-white/[0.04]"
                     >
+                      <td className="py-4 pr-4">
+                        <button
+                          onClick={() => openEdit(b)}
+                          className="flex items-center gap-1 rounded-lg border border-white/15 px-3 py-1 text-xs text-amber-300 transition hover:bg-amber-400/10"
+                        >
+                          <Pencil size={12} /> Edit
+                        </button>
+                      </td>
                       <td className="whitespace-nowrap py-4 pr-4 font-mono text-xs text-amber-300">{b.id}</td>
                       <td className="whitespace-nowrap py-4 pr-4 font-medium">{b.customer}</td>
                       <td className="whitespace-nowrap py-4 pr-4 text-zinc-300">{b.pickup}</td>
@@ -320,6 +568,73 @@ export default function AdminDashboard() {
             </div>
           )}
         </section>
+
+        {editBooking && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+            <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#0d0f15] p-6">
+              <h3 className="text-lg font-semibold text-amber-300">
+                Update payment
+              </h3>
+              <p className="mt-1 text-sm text-zinc-400">
+                {editBooking.id} · {editBooking.customer}
+              </p>
+
+              <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="rounded-xl bg-white/5 p-2">
+                  Total<br /><b>{inr(editBooking.total)}</b>
+                </div>
+                <div className="rounded-xl bg-white/5 p-2 text-emerald-300">
+                  Received<br /><b>{inr(editBooking.received)}</b>
+                </div>
+                <div className="rounded-xl bg-white/5 p-2 text-red-400">
+                  Pending<br /><b>{inr(editBooking.pending)}</b>
+                </div>
+              </div>
+
+              <label className="mt-5 block text-sm text-zinc-300">
+                Amount received now
+              </label>
+              <input
+                type="number"
+                min="0"
+                max={editBooking.pending}
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+                placeholder="e.g. 3000"
+                className="mt-1 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 outline-none"
+              />
+
+              <label className="mt-4 flex items-center gap-2 text-sm text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={depositReturned}
+                  onChange={(e) => setDepositReturned(e.target.checked)}
+                />
+                Security deposit returned
+              </label>
+
+              {saveError && (
+                <p className="mt-3 text-sm text-red-300">{saveError}</p>
+              )}
+
+              <div className="mt-6 flex justify-end gap-2">
+                <button
+                  onClick={() => setEditBooking(null)}
+                  className="rounded-xl border border-white/15 px-4 py-2 text-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={saveEdit}
+                  disabled={saving}
+                  className="rounded-xl bg-amber-400 px-5 py-2 text-sm font-semibold text-black disabled:opacity-50"
+                >
+                  {saving ? "Saving..." : "Save"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
           <span>© 2026 Swamiccha Car Rental</span>
