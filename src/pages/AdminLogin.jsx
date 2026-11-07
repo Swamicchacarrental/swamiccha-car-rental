@@ -22,16 +22,75 @@ function LoadingOverlay({ text }) {
       aria-live="polite"
       className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#07080c]/90 backdrop-blur-md"
     >
-      <div className="relative flex h-24 w-24 items-center justify-center">
-        <span className="absolute inset-0 animate-ping rounded-full bg-amber-400/20" />
-        <span className="absolute inset-0 animate-spin rounded-full border-4 border-amber-300/20 border-t-amber-300" />
-        <CarFront className="text-amber-300" size={34} />
+      <style>{`
+        @keyframes car-road { to { background-position-x: -32px; } }
+        @keyframes car-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+        @keyframes car-wheel { to { transform: rotate(360deg); } }
+        @keyframes car-beam { 50% { opacity: .45; } }
+        @media (prefers-reduced-motion: reduce) { .car-anim, .car-anim * { animation: none !important; } }
+      `}</style>
+      <div className="relative h-24 w-72">
+        <div className="absolute inset-x-0 bottom-4 flex justify-center">
+          <svg
+            viewBox="0 0 100 40"
+            className="car-anim w-28 overflow-visible"
+            style={{ animation: "car-bob .5s ease-in-out infinite" }}
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="carBeam" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stopColor="#fde68a" stopOpacity=".8" />
+                <stop offset="1" stopColor="#fbbf24" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <polygon
+              points="97,20 170,6 170,36 97,25"
+              fill="url(#carBeam)"
+              style={{ animation: "car-beam 1.6s ease-in-out infinite" }}
+            />
+            <path
+              d="M4 28V21Q4 18 8 17L24 14Q30 6 42 6H62Q72 7 78 14L92 17Q97 18 97 22V28Q97 30 95 30H6Q4 30 4 28Z"
+              fill="#d5d8e0"
+            />
+            <path d="M28 14Q33 9 42 9H49V14ZM53 9H62Q68 10 72 14H53Z" fill="#1c2233" />
+            <rect x="4" y="19" width="4" height="4" rx="1" fill="#ef4444" />
+            <rect x="91" y="19" width="6" height="4" rx="1" fill="#fcd34d" />
+            {[24, 76].map((cx) => (
+              <g key={cx}>
+                <circle cx={cx} cy="30" r="7.5" fill="#0b0b0b" />
+                <g
+                  style={{
+                    transformBox: "fill-box",
+                    transformOrigin: "center",
+                    animation: "car-wheel .4s linear infinite",
+                  }}
+                >
+                  <circle cx={cx} cy="30" r="4.5" fill="#9aa0ad" />
+                  <path
+                    d={`M${cx} 26V34M${cx - 4} 30H${cx + 4}`}
+                    stroke="#0b0b0b"
+                    strokeWidth="1.2"
+                  />
+                </g>
+              </g>
+            ))}
+          </svg>
+        </div>
+
+        {/* Road: solid edge + moving lane dashes */}
+        <div className="absolute inset-x-0 bottom-3 h-[3px] rounded bg-white/10" />
+        <div
+          className="car-anim absolute inset-x-0 bottom-0 h-[2px] opacity-80"
+          style={{
+            backgroundImage:
+              "repeating-linear-gradient(90deg,#fbbf24 0 16px,transparent 16px 32px)",
+            animation: "car-road .4s linear infinite",
+          }}
+        />
       </div>
       <p className="mt-6 text-lg font-semibold text-white">{text}</p>
       <p className="mt-1 text-sm text-zinc-500">Please wait a moment...</p>
-      <div className="mt-6 h-1 w-48 overflow-hidden rounded-full bg-white/10">
-        <div className="h-full w-1/2 animate-pulse rounded-full bg-gradient-to-r from-amber-300 to-amber-500" />
-      </div>
+
     </div>
   );
 }
