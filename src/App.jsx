@@ -11,6 +11,7 @@ import Loader from "./components/Loader/Loader";
 import Home from "./pages/Home";
 import AdminLogin from "./pages/AdminLogin";
 import AdminDashboard from "./pages/AdminDashboard";
+import FinanceDashboard from "./pages/FinanceDashboard";
 import BookingForm from "./pages/BookingForm";
 
 function App() {
@@ -45,7 +46,7 @@ return ( <BrowserRouter> <Routes>
       path="/admin/dashboard"
       element={<AdminDashboard />}
     />
-
+<Route path="/admin/finance" element={<FinanceDashboard />} />
     <Route
       path="/admin/booking"
       element={<BookingForm />}

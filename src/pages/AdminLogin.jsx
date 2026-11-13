@@ -15,60 +15,60 @@ import {
 } from "lucide-react";
 import { callAppsScript } from "../services/appsScript";
 
+/* Theme: pine + sea-glass + taxi-plate yellow
+   pine #0F3D3A · deep #0A2B29 · glass #E8F1EE · plate #F6D54A · ink #13211F · coral #E4572E */
+
+const FONTS = `
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Barlow+Condensed:wght@600;700&display=swap');
+.ac-display{font-family:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif}
+.ac-plate{font-family:'Barlow Condensed','Arial Narrow',sans-serif}
+@keyframes ac-road{to{background-position-x:-40px}}
+@keyframes ac-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes ac-wheel{to{transform:rotate(360deg)}}
+@keyframes ac-drive{0%{transform:translateX(-30px)}100%{transform:translateX(30px)}}
+@keyframes ac-plate-in{0%{transform:perspective(600px) rotateX(-70deg);opacity:0}100%{transform:perspective(600px) rotateX(0);opacity:1}}
+@media (prefers-reduced-motion: reduce){.ac-anim,.ac-anim *{animation:none!important}}
+`;
+
 function LoadingOverlay({ text }) {
   return (
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#07080c]/90 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#E8F1EE]/90 backdrop-blur-md"
     >
-      <style>{`
-        @keyframes car-road { to { background-position-x: -32px; } }
-        @keyframes car-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
-        @keyframes car-wheel { to { transform: rotate(360deg); } }
-        @keyframes car-beam { 50% { opacity: .45; } }
-        @media (prefers-reduced-motion: reduce) { .car-anim, .car-anim * { animation: none !important; } }
-      `}</style>
-      <div className="relative h-24 w-72">
-        <div className="absolute inset-x-0 bottom-4 flex justify-center">
+      <div className="relative h-24 w-72 overflow-hidden">
+        <div
+          className="ac-anim absolute inset-x-0 bottom-4 flex justify-center"
+          style={{ animation: "ac-drive 1.4s ease-in-out infinite alternate" }}
+        >
           <svg
             viewBox="0 0 100 40"
-            className="car-anim w-28 overflow-visible"
-            style={{ animation: "car-bob .5s ease-in-out infinite" }}
+            className="ac-anim w-28 overflow-visible"
+            style={{ animation: "ac-bob .5s ease-in-out infinite" }}
             aria-hidden="true"
           >
-            <defs>
-              <linearGradient id="carBeam" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stopColor="#fde68a" stopOpacity=".8" />
-                <stop offset="1" stopColor="#fbbf24" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <polygon
-              points="97,20 170,6 170,36 97,25"
-              fill="url(#carBeam)"
-              style={{ animation: "car-beam 1.6s ease-in-out infinite" }}
-            />
             <path
               d="M4 28V21Q4 18 8 17L24 14Q30 6 42 6H62Q72 7 78 14L92 17Q97 18 97 22V28Q97 30 95 30H6Q4 30 4 28Z"
-              fill="#d5d8e0"
+              fill="#F6D54A"
             />
-            <path d="M28 14Q33 9 42 9H49V14ZM53 9H62Q68 10 72 14H53Z" fill="#1c2233" />
-            <rect x="4" y="19" width="4" height="4" rx="1" fill="#ef4444" />
-            <rect x="91" y="19" width="6" height="4" rx="1" fill="#fcd34d" />
+            <path d="M28 14Q33 9 42 9H49V14ZM53 9H62Q68 10 72 14H53Z" fill="#0F3D3A" />
+            <rect x="4" y="19" width="4" height="4" rx="1" fill="#E4572E" />
+            <rect x="91" y="19" width="6" height="4" rx="1" fill="#fff" />
             {[24, 76].map((cx) => (
               <g key={cx}>
-                <circle cx={cx} cy="30" r="7.5" fill="#0b0b0b" />
+                <circle cx={cx} cy="30" r="7.5" fill="#13211F" />
                 <g
                   style={{
                     transformBox: "fill-box",
                     transformOrigin: "center",
-                    animation: "car-wheel .4s linear infinite",
+                    animation: "ac-wheel .4s linear infinite",
                   }}
                 >
-                  <circle cx={cx} cy="30" r="4.5" fill="#9aa0ad" />
+                  <circle cx={cx} cy="30" r="4.5" fill="#E8F1EE" />
                   <path
                     d={`M${cx} 26V34M${cx - 4} 30H${cx + 4}`}
-                    stroke="#0b0b0b"
+                    stroke="#13211F"
                     strokeWidth="1.2"
                   />
                 </g>
@@ -76,21 +76,18 @@ function LoadingOverlay({ text }) {
             ))}
           </svg>
         </div>
-
-        {/* Road: solid edge + moving lane dashes */}
-        <div className="absolute inset-x-0 bottom-3 h-[3px] rounded bg-white/10" />
+        <div className="absolute inset-x-0 bottom-3 h-[3px] rounded bg-[#0F3D3A]/20" />
         <div
-          className="car-anim absolute inset-x-0 bottom-0 h-[2px] opacity-80"
+          className="ac-anim absolute inset-x-0 bottom-0 h-[3px]"
           style={{
             backgroundImage:
-              "repeating-linear-gradient(90deg,#fbbf24 0 16px,transparent 16px 32px)",
-            animation: "car-road .4s linear infinite",
+              "repeating-linear-gradient(90deg,#0F3D3A 0 20px,transparent 20px 40px)",
+            animation: "ac-road .5s linear infinite",
           }}
         />
       </div>
-      <p className="mt-6 text-lg font-semibold text-white">{text}</p>
-      <p className="mt-1 text-sm text-zinc-500">Please wait a moment...</p>
-
+      <p className="ac-display mt-6 text-xl font-semibold text-[#0F3D3A]">{text}</p>
+      <p className="mt-1 text-sm text-[#13211F]/60">This only takes a moment.</p>
     </div>
   );
 }
@@ -98,19 +95,38 @@ function LoadingOverlay({ text }) {
 function InputField({ label, icon: Icon, right, ...props }) {
   return (
     <div>
-      <label className="mb-2 block text-sm font-medium text-zinc-300">
+      <label className="mb-1.5 block text-sm font-semibold text-[#13211F]">
         {label}
       </label>
       <div className="relative">
         <Icon
           size={18}
-          className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500"
+          className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#0F3D3A]/60"
         />
         <input
           {...props}
-          className="w-full rounded-xl border border-white/10 bg-black/30 py-3 pl-11 pr-11 text-white placeholder:text-zinc-600 outline-none transition focus:border-amber-300/60 focus:ring-4 focus:ring-amber-300/10"
+          className="w-full rounded-2xl border-2 border-transparent bg-[#E8F1EE] py-3.5 pl-11 pr-11 text-[#13211F] placeholder:text-[#13211F]/40 outline-none transition focus:border-[#0F3D3A] focus:bg-white"
         />
         {right}
+      </div>
+    </div>
+  );
+}
+
+function NumberPlate() {
+  return (
+    <div
+      className="ac-anim ac-plate inline-flex items-stretch overflow-hidden rounded-xl border-[3px] border-[#13211F] bg-[#F6D54A] text-[#13211F] shadow-[0_18px_0_-8px_rgba(0,0,0,.25)]"
+      style={{ animation: "ac-plate-in .9s cubic-bezier(.2,.8,.2,1) both" }}
+      aria-hidden="true"
+    >
+      <div className="flex w-10 flex-col items-center justify-center gap-1 bg-[#0F3D3A] text-[10px] font-bold text-white">
+        <span className="h-4 w-4 rounded-full border-2 border-white/80" />
+        IND
+      </div>
+      <div className="px-5 py-2 text-5xl font-bold leading-none tracking-[.12em]">
+        MH 05
+        <div className="mt-1 text-xl tracking-[.3em]">ADMIN</div>
       </div>
     </div>
   );
@@ -212,66 +228,73 @@ export default function AdminLogin() {
       type="button"
       onClick={() => setShowPassword((v) => !v)}
       aria-label={showPassword ? "Hide password" : "Show password"}
-      className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500 transition hover:text-amber-300"
+      className="absolute right-4 top-1/2 -translate-y-1/2 text-[#0F3D3A]/60 transition hover:text-[#0F3D3A] focus-visible:outline-2 focus-visible:outline-[#0F3D3A]"
     >
       {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
     </button>
   );
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#07080c] px-4 py-10 text-white">
+    <div className="ac-display relative flex min-h-screen items-center justify-center bg-[#E8F1EE] px-4 py-10 text-[#13211F]">
+      <style>{FONTS}</style>
+
       {loading && (
         <LoadingOverlay
           text={isRegister ? "Creating your account..." : "Signing you in..."}
         />
       )}
 
-      <div className="pointer-events-none absolute -left-40 -top-40 h-[30rem] w-[30rem] rounded-full bg-amber-500/15 blur-[130px]" />
-      <div className="pointer-events-none absolute -bottom-40 -right-40 h-[28rem] w-[28rem] rounded-full bg-sky-500/10 blur-[130px]" />
-
-      <div className="relative grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-white/10 bg-white/[0.04] shadow-2xl backdrop-blur-xl lg:grid-cols-2">
+      <div className="relative grid w-full max-w-5xl overflow-hidden rounded-[2.25rem] bg-white shadow-[0_30px_80px_-20px_rgba(15,61,58,.45)] lg:grid-cols-[1.05fr_1fr]">
         {/* Brand panel */}
-        <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-amber-400/20 via-amber-500/5 to-transparent p-10 lg:flex">
-          <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-amber-400/20 blur-3xl" />
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-amber-600 text-black">
-              <CarFront size={24} />
+        <div className="relative hidden flex-col justify-between overflow-hidden bg-[#0F3D3A] p-10 text-white lg:flex">
+          {/* road lines */}
+          <div
+            className="ac-anim pointer-events-none absolute inset-x-0 bottom-24 h-1 opacity-40"
+            style={{
+              backgroundImage:
+                "repeating-linear-gradient(90deg,#F6D54A 0 24px,transparent 24px 48px)",
+              animation: "ac-road 1.2s linear infinite",
+            }}
+          />
+          <div className="pointer-events-none absolute -bottom-32 -left-24 h-80 w-80 rounded-full bg-[#0A2B29]" />
+
+          <div className="relative flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#F6D54A] text-[#13211F]">
+              <CarFront size={22} />
             </div>
-            <p className="font-semibold">Swamiccha Car Rental</p>
+            <p className="text-lg font-semibold">Swamiccha Car Rental</p>
           </div>
 
-          <div>
-            <h2 className="text-4xl font-bold leading-tight">
-              Manage every booking,{" "}
-              <span className="bg-gradient-to-r from-amber-200 to-amber-500 bg-clip-text text-transparent">
-                effortlessly.
-              </span>
+          <div className="relative">
+            <NumberPlate />
+            <h2 className="mt-10 text-4xl font-extrabold leading-[1.1] tracking-tight">
+              Every booking, payment and ID proof, in one place.
             </h2>
-            <p className="mt-4 max-w-sm text-zinc-400">
-              Track trips, payments and customer ID proofs from one secure
-              admin panel.
+            <p className="mt-4 max-w-sm text-white/70">
+              Check today's trips, confirm payments and review customer
+              documents from your admin panel.
             </p>
           </div>
 
-          <div className="flex items-center gap-3 text-sm text-zinc-400">
-            <ShieldCheck size={18} className="text-amber-300" />
-            Secure admin access
+          <div className="relative flex items-center gap-2 text-sm text-white/70">
+            <ShieldCheck size={18} className="text-[#F6D54A]" />
+            Admin access only
           </div>
         </div>
 
         {/* Form panel */}
-        <div className="p-6 sm:p-10">
-          <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-amber-600 text-black shadow-lg shadow-amber-500/25 lg:hidden">
+        <div className="p-6 sm:p-12">
+          <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-[#0F3D3A] text-[#F6D54A] lg:hidden">
             <CarFront size={26} />
           </div>
 
-          <h1 className="text-3xl font-bold">
+          <h1 className="text-4xl font-extrabold tracking-tight text-[#0F3D3A]">
             {isRegister ? "Create account" : "Welcome back"}
           </h1>
-          <p className="mt-2 text-sm text-zinc-400">
+          <p className="mt-2 text-sm text-[#13211F]/60">
             {isRegister
               ? "Register to start managing bookings."
-              : "Log in to open your admin dashboard."}
+              : "Sign in to open your admin dashboard."}
           </p>
 
           <form onSubmit={handleSubmit} className="mt-8 space-y-5">
@@ -294,7 +317,7 @@ export default function AdminLogin() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Enter your email"
+              placeholder="you@example.com"
               autoComplete="email"
               required
             />
@@ -305,7 +328,7 @@ export default function AdminLogin() {
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
+              placeholder="At least 8 characters"
               autoComplete={isRegister ? "new-password" : "current-password"}
               minLength={8}
               required
@@ -329,7 +352,7 @@ export default function AdminLogin() {
             {error && (
               <p
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300"
+                className="flex items-start gap-2 rounded-2xl border border-[#E4572E]/30 bg-[#E4572E]/10 p-3 text-sm text-[#9C3418]"
               >
                 <AlertCircle size={18} className="mt-0.5 shrink-0" />
                 {error}
@@ -339,7 +362,7 @@ export default function AdminLogin() {
             {success && (
               <p
                 role="status"
-                className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300"
+                className="flex items-start gap-2 rounded-2xl border border-[#0F3D3A]/30 bg-[#0F3D3A]/10 p-3 text-sm text-[#0F3D3A]"
               >
                 <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
                 {success}
@@ -349,22 +372,22 @@ export default function AdminLogin() {
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 py-3.5 font-bold text-black shadow-lg shadow-amber-500/25 transition hover:scale-[1.02] hover:shadow-amber-400/40 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100"
+              className="group flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0F3D3A] py-4 font-bold text-white shadow-[0_6px_0_0_#0A2B29] transition active:translate-y-1 active:shadow-[0_2px_0_0_#0A2B29] hover:bg-[#145049] focus-visible:outline-4 focus-visible:outline-[#F6D54A] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading && <Loader2 size={18} className="animate-spin" />}
-              {loading ? "Please wait..." : isRegister ? "Register" : "Login"}
+              {loading ? "Please wait..." : isRegister ? "Create account" : "Sign in"}
             </button>
           </form>
 
           {/* Register link hidden. Uncomment to re-enable registration.
-          <p className="mt-6 text-center text-sm text-zinc-400">
+          <p className="mt-6 text-center text-sm text-[#13211F]/60">
             {isRegister ? "Already have an account? " : "Don't have an account? "}
             <button
               type="button"
               onClick={switchMode}
-              className="font-semibold text-amber-300 hover:text-amber-200"
+              className="font-bold text-[#0F3D3A] underline underline-offset-4"
             >
-              {isRegister ? "Login" : "Register"}
+              {isRegister ? "Sign in" : "Register"}
             </button>
           </p>
           */}
@@ -372,7 +395,7 @@ export default function AdminLogin() {
           <button
             type="button"
             onClick={() => navigate("/")}
-            className="mx-auto mt-5 flex items-center gap-2 text-sm text-zinc-500 transition hover:text-amber-300"
+            className="mx-auto mt-6 flex items-center gap-2 text-sm font-medium text-[#13211F]/60 transition hover:text-[#0F3D3A]"
           >
             <ArrowLeft size={16} />
             Back to website

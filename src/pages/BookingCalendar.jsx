@@ -88,13 +88,14 @@ export default function BookingCalendar({ bookings }) {
   };
 
   return (
-    <div className="mt-6">
+    <div className="mt-6 rounded-3xl border border-white/10 bg-white/[0.03] p-4 sm:p-6">
 
       {/* Calendar Header */}
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
 
         <div>
-          <h3 className="text-2xl font-bold">
+          <h3 className="flex items-center gap-2 text-2xl font-bold">
+            <CalendarDays className="text-amber-300" size={22} />
             {months[month]} {year}
           </h3>
           <p className="mt-1 text-sm text-zinc-400">
@@ -148,7 +149,7 @@ export default function BookingCalendar({ bookings }) {
       </div>
 
       {/* Weekdays */}
-      <div className="grid grid-cols-7 gap-2">
+      <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
 
         {weekdays.map((day) => (
           <div
@@ -174,7 +175,7 @@ export default function BookingCalendar({ bookings }) {
           return (
             <div
               key={day.dateKey}
-              className={`min-h-28 rounded-xl border p-2 transition ${
+              className={`min-h-20 overflow-hidden rounded-xl border p-1.5 transition hover:border-amber-300/40 sm:min-h-28 sm:p-2 ${
                 isBooked
                   ? "border-amber-400/40 bg-amber-400/10"
                   : "border-white/10 bg-white/[0.03]"
