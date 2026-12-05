@@ -2,281 +2,245 @@ import { useMemo, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
-  CalendarDays,
+  MapPin,
+  Pencil,
+  ShieldCheck,
+  X,
 } from "lucide-react";
 
-export default function BookingCalendar({ bookings }) {
-  const [currentDate, setCurrentDate] = useState(new Date());
+/* Light theme, matches AdminDashboard / FinanceDashboard.
+   Uses the .ad-num font class that AdminDashboard defines. */
 
+const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
+
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#D7F25C]/70";
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+const parseDate = (value) => {
+  if (!value) return null;
+  const str = String(value).trim();
+  let date;
+
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    const [y, m, d] = str.substring(0, 10).split("-").map(Number);
+    date = new Date(y, m - 1, d);
+  } else if (/^\d{2}\/\d{2}\/\d{4}$/.test(str)) {
+    const [d, m, y] = str.split("/").map(Number);
+    date = new Date(y, m - 1, d);
+  } else {
+    date = new Date(str);
+  }
+
+  return Number.isNaN(date.getTime())
+    ? null
+    : new Date(date.getFullYear(), date.getMonth(), date.getDate());
+};
+
+const dateKey = (date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+    date.getDate()
+  ).padStart(2, "0")}`;
+
+function Info({ label, children }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-[#0B1F1D]/50">{label}</dt>
+      <dd className="truncate text-sm font-semibold">{children}</dd>
+    </div>
+  );
+}
+
+export default function BookingCalendar({ bookings = [], onEdit }) {
+  const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedBooking, setSelectedBooking] = useState(null);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
-
   const firstDay = new Date(year, month, 1).getDay();
   const totalDays = new Date(year, month + 1, 0).getDate();
-
-  const months = [
-    "January", "February", "March", "April",
-    "May", "June", "July", "August",
-    "September", "October", "November", "December"
-  ];
-
-  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-  const getDateKey = (date) => {
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  };
-
-  const parseDate = (value) => {
-    if (!value) return null;
-
-    // Supports YYYY-MM-DD and DD/MM/YYYY
-    const str = String(value).trim();
-
-    let date;
-
-    if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
-      const [y, m, d] = str.substring(0, 10).split("-").map(Number);
-      date = new Date(y, m - 1, d);
-    } else if (/^\d{2}\/\d{2}\/\d{4}$/.test(str)) {
-      const [d, m, y] = str.split("/").map(Number);
-      date = new Date(y, m - 1, d);
-    } else {
-      date = new Date(str);
-    }
-
-    return Number.isNaN(date.getTime()) ? null : date;
-  };
+  const monthName = currentDate.toLocaleString("en-IN", {
+    month: "long",
+    year: "numeric",
+  });
 
   const calendarDays = useMemo(() => {
+    const list = Array.isArray(bookings) ? bookings : [];
     return Array.from({ length: totalDays }, (_, i) => {
       const date = new Date(year, month, i + 1);
-      const dateKey = getDateKey(date);
-
-      const dayBookings = bookings.filter((booking) => {
-        const pickup = parseDate(booking.pickup);
-        const returnDate = parseDate(booking.returnDate);
-
-        if (!pickup || !returnDate) return false;
-
-        return date >= new Date(
-          pickup.getFullYear(),
-          pickup.getMonth(),
-          pickup.getDate()
-        ) && date <= new Date(
-          returnDate.getFullYear(),
-          returnDate.getMonth(),
-          returnDate.getDate()
-        );
+      const dayBookings = list.filter((b) => {
+        const pickup = parseDate(b.pickup);
+        const returnDate = parseDate(b.returnDate);
+        return pickup && returnDate && date >= pickup && date <= returnDate;
       });
-
-      return {
-        date,
-        dateKey,
-        bookings: dayBookings,
-      };
+      return { date, key: dateKey(date), bookings: dayBookings };
     });
   }, [bookings, year, month, totalDays]);
 
-  const previousMonth = () => {
-    setCurrentDate(new Date(year, month - 1, 1));
-  };
-
-  const nextMonth = () => {
-    setCurrentDate(new Date(year, month + 1, 1));
-  };
+  const todayKey = dateKey(new Date());
+  const sel = selectedBooking;
+  const selCompleted = sel && Number(sel.pending) === 0 && sel.depositReturned;
 
   return (
-    <div className="mt-6 rounded-3xl border border-white/10 bg-white/[0.03] p-4 sm:p-6">
-
-      {/* Calendar Header */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-
-        <div>
-          <h3 className="flex items-center gap-2 text-2xl font-bold">
-            <CalendarDays className="text-amber-300" size={22} />
-            {months[month]} {year}
-          </h3>
-          <p className="mt-1 text-sm text-zinc-400">
-            View your vehicle booking schedule
-          </p>
-        </div>
-
+    <div className="mt-6">
+      {/* Header */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h3 className="ad-num text-lg font-bold sm:text-xl">{monthName}</h3>
         <div className="flex gap-2">
           <button
-            onClick={previousMonth}
-            className="rounded-xl border border-white/10 p-3 hover:bg-white/10"
+            onClick={() => setCurrentDate(new Date(year, month - 1, 1))}
+            aria-label="Previous month"
+            className={`rounded-full bg-[#F2F4F1] p-2.5 text-[#0F3D3A] hover:bg-[#E3EAE6] ${focusRing}`}
           >
-            <ChevronLeft size={20} />
+            <ChevronLeft size={18} />
           </button>
-
           <button
             onClick={() => setCurrentDate(new Date())}
-            className="rounded-xl border border-white/10 px-4 text-sm hover:bg-white/10"
+            className={`rounded-full bg-[#F2F4F1] px-4 text-sm font-semibold text-[#0F3D3A] hover:bg-[#E3EAE6] ${focusRing}`}
           >
             Today
           </button>
-
           <button
-            onClick={nextMonth}
-            className="rounded-xl border border-white/10 p-3 hover:bg-white/10"
+            onClick={() => setCurrentDate(new Date(year, month + 1, 1))}
+            aria-label="Next month"
+            className={`rounded-full bg-[#F2F4F1] p-2.5 text-[#0F3D3A] hover:bg-[#E3EAE6] ${focusRing}`}
           >
-            <ChevronRight size={20} />
+            <ChevronRight size={18} />
           </button>
         </div>
-
       </div>
 
       {/* Legend */}
-      <div className="mb-5 flex flex-wrap gap-5 text-sm">
-
-        <div className="flex items-center gap-2">
-          <span className="h-3 w-3 rounded bg-amber-400" />
-          <span className="text-zinc-400">Booked</span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="h-3 w-3 rounded bg-emerald-400" />
-          <span className="text-zinc-400">Today</span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="h-3 w-3 rounded bg-white/10" />
-          <span className="text-zinc-400">Available</span>
-        </div>
-
+      <div className="mb-4 flex flex-wrap gap-4 text-xs font-medium text-[#0B1F1D]/60">
+        <span className="flex items-center gap-2">
+          <span className="h-3 w-3 rounded bg-[#D9F2E6] ring-1 ring-[#0F3D3A]/15" /> Booked
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="h-3 w-3 rounded bg-[#0F3D3A]" /> Today
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="h-3 w-3 rounded bg-[#F2F4F1] ring-1 ring-[#0F3D3A]/15" /> Available
+        </span>
       </div>
 
-      {/* Weekdays */}
-      <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
-
-        {weekdays.map((day) => (
-          <div
-            key={day}
-            className="py-3 text-center text-sm font-semibold text-zinc-400"
-          >
-            {day}
-          </div>
-        ))}
-
-        {/* Empty spaces */}
-        {Array.from({ length: firstDay }).map((_, i) => (
-          <div key={`empty-${i}`} />
-        ))}
-
-        {/* Calendar dates */}
-        {calendarDays.map((day) => {
-          const isToday =
-            getDateKey(new Date()) === day.dateKey;
-
-          const isBooked = day.bookings.length > 0;
-
-          return (
-            <div
-              key={day.dateKey}
-              className={`min-h-20 overflow-hidden rounded-xl border p-1.5 transition hover:border-amber-300/40 sm:min-h-28 sm:p-2 ${
-                isBooked
-                  ? "border-amber-400/40 bg-amber-400/10"
-                  : "border-white/10 bg-white/[0.03]"
-              } ${
-                isToday ? "ring-2 ring-emerald-400" : ""
-              }`}
-            >
-
-              <div className={`mb-2 flex h-7 w-7 items-center justify-center rounded-lg text-sm font-semibold ${
-                isBooked
-                  ? "bg-amber-400 text-black"
-                  : isToday
-                    ? "bg-emerald-400 text-black"
-                    : "text-zinc-300"
-              }`}>
-                {day.date.getDate()}
-              </div>
-
-              <div className="space-y-1">
-
-                {day.bookings.slice(0, 2).map((booking, index) => (
-                  <button
-                    key={`${booking.id}-${index}`}
-                    onClick={() => setSelectedBooking(booking)}
-                    title={`${booking.customer} - ${booking.location || ""}`}
-                    className="w-full truncate rounded-md bg-amber-400/20 px-1.5 py-1 text-left text-[10px] font-semibold text-amber-200 hover:bg-amber-400/40"
-                  >
-                    {booking.customer}
-                  </button>
-                ))}
-
-                {day.bookings.length > 2 && (
-                  <p className="text-[10px] text-zinc-400">
-                    +{day.bookings.length - 2} more
-                  </p>
-                )}
-
-              </div>
-
+      {/* Grid */}
+      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <div className="grid min-w-[560px] grid-cols-7 gap-1.5 sm:gap-2">
+          {WEEKDAYS.map((d) => (
+            <div key={d} className="py-2 text-center text-xs font-bold text-[#0B1F1D]/50">
+              {d}
             </div>
-          );
-        })}
+          ))}
 
+          {Array.from({ length: firstDay }).map((_, i) => (
+            <div key={`empty-${i}`} />
+          ))}
+
+          {calendarDays.map((day) => {
+            const isToday = day.key === todayKey;
+            const isBooked = day.bookings.length > 0;
+
+            return (
+              <div
+                key={day.key}
+                className={`min-h-24 overflow-hidden rounded-2xl p-1.5 sm:min-h-28 sm:p-2 ${
+                  isBooked ? "bg-[#D9F2E6]" : "bg-[#F2F4F1]"
+                } ${isToday ? "ring-2 ring-[#0F3D3A]" : ""}`}
+              >
+                <div
+                  className={`ad-num mb-1.5 flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                    isToday
+                      ? "bg-[#0F3D3A] text-white"
+                      : isBooked
+                      ? "bg-[#D7F25C] text-[#0B1F1D]"
+                      : "text-[#0B1F1D]/60"
+                  }`}
+                >
+                  {day.date.getDate()}
+                </div>
+
+                <div className="space-y-1">
+                  {day.bookings.slice(0, 2).map((b, index) => (
+                    <button
+                      key={`${b.id}-${index}`}
+                      type="button"
+                      onClick={() => setSelectedBooking(b)}
+                      title={`${b.customer} - ${b.location || ""}`}
+                      className={`w-full truncate rounded-md px-1.5 py-1 text-left text-[10px] font-semibold text-white transition ${
+                        sel?.id === b.id ? "bg-[#0B1F1D]" : "bg-[#0F3D3A] hover:bg-[#145049]"
+                      }`}
+                    >
+                      {b.customer}
+                    </button>
+                  ))}
+
+                  {day.bookings.length > 2 && (
+                    <p className="text-[10px] font-semibold text-[#0B1F1D]/60">
+                      +{day.bookings.length - 2} more
+                    </p>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Booking Details */}
-      {selectedBooking && (
-        <div className="mt-6 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-5">
-
-          <div className="flex items-center justify-between">
-            <h4 className="text-lg font-semibold text-amber-300">
-              Booking Details
-            </h4>
-
+      {/* Details */}
+      {sel && (
+        <div className="mt-5 rounded-3xl bg-[#F2F4F1] p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="ad-num flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#0F3D3A] text-base font-bold uppercase text-[#D7F25C]">
+                {String(sel.customer || "?").charAt(0)}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate font-bold">{sel.customer}</p>
+                <p className="truncate font-mono text-xs text-[#0F3D3A]/70">{sel.id}</p>
+              </div>
+            </div>
             <button
               onClick={() => setSelectedBooking(null)}
-              className="text-sm text-zinc-400 hover:text-white"
+              aria-label="Close details"
+              className={`rounded-full bg-white p-1.5 text-[#0F3D3A] ${focusRing}`}
             >
-              Close
+              <X size={16} />
             </button>
           </div>
 
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+          <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <Info label="Pickup">{sel.pickup}</Info>
+            <Info label="Return">{sel.returnDate}</Info>
+            <Info label="Location">
+              <span className="inline-flex items-center gap-1">
+                <MapPin size={12} className="shrink-0" /> {sel.location || "—"}
+              </span>
+            </Info>
+            <Info label="Total">{inr(sel.total)}</Info>
+            <Info label="Received">{inr(sel.received)}</Info>
+            <Info label="Pending">{inr(sel.pending)}</Info>
+          </dl>
 
-            <div>
-              <p className="text-xs text-zinc-500">Booking ID</p>
-              <p className="mt-1">{selectedBooking.id}</p>
+          {onEdit && (
+            <div className="mt-4">
+              {selCompleted ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#D9F2E6] px-3 py-1.5 text-xs font-bold text-[#0F3D3A]">
+                  <ShieldCheck size={13} /> Completed
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onEdit(sel)}
+                  className={`inline-flex items-center gap-1.5 rounded-full bg-[#0F3D3A] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#145049] ${focusRing}`}
+                >
+                  <Pencil size={14} /> Update payment
+                </button>
+              )}
             </div>
-
-            <div>
-              <p className="text-xs text-zinc-500">Customer</p>
-              <p className="mt-1">{selectedBooking.customer}</p>
-            </div>
-
-            <div>
-              <p className="text-xs text-zinc-500">Pickup</p>
-              <p className="mt-1">{selectedBooking.pickup}</p>
-            </div>
-
-            <div>
-              <p className="text-xs text-zinc-500">Return</p>
-              <p className="mt-1">{selectedBooking.returnDate}</p>
-            </div>
-
-            <div>
-              <p className="text-xs text-zinc-500">Location</p>
-              <p className="mt-1">{selectedBooking.location}</p>
-            </div>
-
-            <div>
-              <p className="text-xs text-zinc-500">Total Amount</p>
-              <p className="mt-1 text-amber-300">
-                ₹{Number(selectedBooking.total || 0).toLocaleString("en-IN")}
-              </p>
-            </div>
-
-          </div>
-
+          )}
         </div>
       )}
-
     </div>
   );
 }

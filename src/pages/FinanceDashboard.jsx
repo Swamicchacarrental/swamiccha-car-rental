@@ -1,34 +1,46 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   ArrowRightLeft,
-  ArrowUpDown,
-  AlertCircle,
   BellRing,
   Check,
   CheckCircle2,
   Clock3,
   History,
-  Landmark,
   Loader2,
+  Receipt,
   RefreshCw,
+  TrendingDown,
   Wallet,
   X,
 } from "lucide-react";
 import { callAppsScript } from "../services/appsScript";
 
-/* Theme (matches login, dashboard, booking): pine + sea-glass + taxi-plate yellow
-   pine #0F3D3A · deep #0A2B29 · glass #E8F1EE · plate #F6D54A · ink #13211F · coral #E4572E */
+/* Design tokens
+   ink    #0B1F1D  deep green-black (text, hero)
+   pine   #0F3D3A  brand
+   mint   #D9F2E6  soft positive surface
+   lime   #D7F25C  primary accent (action / "you")
+   sand   #F2F4F1  page background
+   coral  #F0603A  spending / reject
+   amber  #F6D54A  pending                                  */
 
 const CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Barlow+Condensed:wght@600;700&display=swap');
-.fd-font{font-family:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif}
-.fd-plate{font-family:'Barlow Condensed','Arial Narrow',sans-serif}
-@keyframes fd-road{to{background-position-x:-40px}}
-@keyframes fd-grow{from{width:0}}
-@media (prefers-reduced-motion: reduce){.fd-anim{animation:none!important}}
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+.fd-root{font-family:'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.fd-num{font-family:'Sora',ui-sans-serif,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.fd-hero{background:
+  radial-gradient(120% 140% at 100% 0%, rgba(215,242,92,.22) 0%, transparent 46%),
+  linear-gradient(160deg,#0F3D3A 0%,#0B1F1D 100%)}
+.fd-grid-lines{background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:28px 28px;mask-image:linear-gradient(180deg,#000,transparent 85%)}
+@keyframes fd-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.fd-rise{animation:fd-rise .5s ease-out both}
+.fd-scroll::-webkit-scrollbar{height:6px;width:6px}
+.fd-scroll::-webkit-scrollbar-thumb{background:#0F3D3A22;border-radius:99px}
+@media (prefers-reduced-motion: reduce){.fd-rise{animation:none}}
 `;
 
 const inr = (amount) => "₹" + Number(amount || 0).toLocaleString("en-IN");
@@ -41,48 +53,62 @@ function getCurrentFinanceUser() {
   }
 }
 
-const card = "rounded-3xl bg-white shadow-[0_10px_30px_-12px_rgba(15,61,58,.25)]";
+const surface =
+  "rounded-[1.75rem] bg-white ring-1 ring-[#0F3D3A]/8 shadow-[0_1px_2px_rgba(11,31,29,.04),0_12px_32px_-16px_rgba(11,31,29,.18)]";
 const fieldClass =
-  "mt-2 w-full rounded-2xl border-2 border-transparent bg-[#E8F1EE] px-4 py-3 text-[#13211F] placeholder:text-[#13211F]/40 outline-none transition focus:border-[#0F3D3A] focus:bg-white";
+  "mt-1.5 w-full rounded-xl border border-[#0F3D3A]/12 bg-[#F2F4F1] px-3.5 py-3 text-[15px] text-[#0B1F1D] placeholder:text-[#0B1F1D]/35 outline-none transition focus:border-[#0F3D3A] focus:bg-white focus:ring-4 focus:ring-[#D7F25C]/60";
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#D7F25C]/70";
 
 const pillStyle = {
-  PENDING: "bg-[#F6D54A]/50 text-[#5c4a00] ring-[#F6D54A]",
-  ACCEPTED: "bg-[#0F3D3A]/10 text-[#0F3D3A] ring-[#0F3D3A]/25",
-  REJECTED: "bg-[#E4572E]/10 text-[#9C3418] ring-[#E4572E]/30",
+  PENDING: "bg-[#F6D54A]/35 text-[#6b5500]",
+  ACCEPTED: "bg-[#D9F2E6] text-[#0F3D3A]",
+  REJECTED: "bg-[#F0603A]/12 text-[#a53a1a]",
 };
 
 function Pill({ status }) {
   return (
     <span
-      className={`inline-block rounded-full px-3 py-1 text-xs font-bold ring-1 ${
-        pillStyle[status] || "bg-[#E8F1EE] text-[#13211F] ring-transparent"
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
+        pillStyle[status] || "bg-[#F2F4F1] text-[#0B1F1D]"
       }`}
     >
-      {status}
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {status.charAt(0) + status.slice(1).toLowerCase()}
     </span>
   );
 }
 
-function TotalTile({ label, value, tone = "light" }) {
-  const dark = tone === "dark";
+function Avatar({ name, size = 40, tone = "pine" }) {
+  const tones = {
+    pine: "bg-[#0F3D3A] text-[#D7F25C]",
+    lime: "bg-[#D7F25C] text-[#0B1F1D]",
+  };
   return (
     <div
-      className={`rounded-3xl p-5 ${
-        dark
-          ? "bg-[#0F3D3A] text-white"
-          : "bg-white text-[#13211F] shadow-[0_10px_30px_-12px_rgba(15,61,58,.25)]"
-      }`}
+      style={{ width: size, height: size }}
+      className={`fd-num flex shrink-0 items-center justify-center rounded-2xl text-sm font-bold uppercase ${tones[tone]}`}
     >
-      <p className={`text-xs font-semibold ${dark ? "text-white/65" : "text-[#13211F]/55"}`}>
-        {label}
-      </p>
-      <p
-        className={`mt-1 text-2xl font-extrabold tracking-tight md:text-3xl ${
-          dark ? "text-[#F6D54A]" : "text-[#0F3D3A]"
-        }`}
-      >
-        {value}
-      </p>
+      {String(name || "?").charAt(0)}
+    </div>
+  );
+}
+
+function Ring({ value, size = 56 }) {
+  return (
+    <div
+      aria-label={`${value}% collected`}
+      role="img"
+      style={{
+        width: size,
+        height: size,
+        background: `conic-gradient(#0F3D3A ${value * 3.6}deg, #E3EAE6 0)`,
+      }}
+      className="relative shrink-0 rounded-full"
+    >
+      <div className="absolute inset-[5px] flex items-center justify-center rounded-full bg-white">
+        <span className="fd-num text-[11px] font-bold text-[#0F3D3A]">{value}%</span>
+      </div>
     </div>
   );
 }
@@ -92,59 +118,74 @@ function BucketCard({ bucket, isMe }) {
   const collected = total > 0 ? Math.round((bucket.received / total) * 100) : 0;
 
   return (
-    <article className={`${card} relative overflow-hidden p-5`}>
+    <article
+      className={`${surface} relative p-5 transition hover:-translate-y-0.5 ${
+        isMe ? "ring-2 ring-[#D7F25C]" : ""
+      }`}
+    >
       <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0F3D3A] text-lg font-extrabold uppercase text-[#F6D54A]">
-          {String(bucket.name || "?").charAt(0)}
-        </div>
-        <div className="min-w-0">
-          <p className="truncate font-extrabold text-[#0F3D3A]">{bucket.name}</p>
-          <p className="text-xs text-[#13211F]/55">
+        <Avatar name={bucket.name} tone={isMe ? "lime" : "pine"} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-bold text-[#0B1F1D]">{bucket.name}</p>
+          <p className="text-xs text-[#0B1F1D]/55">
             {bucket.bookings} booking{bucket.bookings === 1 ? "" : "s"}
           </p>
         </div>
         {isMe && (
-          <span className="fd-plate ml-auto rounded-md border-2 border-[#13211F] bg-[#F6D54A] px-2 text-sm font-bold tracking-widest text-[#13211F]">
-            YOU
+          <span className="rounded-full bg-[#D7F25C] px-2.5 py-1 text-[11px] font-bold text-[#0B1F1D]">
+            You
           </span>
         )}
       </div>
 
-      <p className="mt-5 text-xs font-semibold text-[#13211F]/55">Current bucket</p>
-      <p className="text-3xl font-extrabold tracking-tight text-[#0F3D3A]">
-        {inr(bucket.balance)}
-      </p>
+      <div className="mt-5 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-[#0B1F1D]/55">Current balance</p>
+          <p className="fd-num truncate text-[1.7rem] font-bold leading-tight text-[#0F3D3A]">
+            {inr(bucket.balance)}
+          </p>
+        </div>
+        <Ring value={collected} />
+      </div>
+
       {bucket.pendingOutgoing > 0 && (
-        <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-[#8a6d00]">
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#F6D54A]/35 px-2.5 py-1 text-xs font-semibold text-[#6b5500]">
           <Clock3 size={12} />
-          {inr(bucket.pendingOutgoing)} reserved for pending requests
+          {inr(bucket.pendingOutgoing)} reserved
         </p>
       )}
 
-      <div className="mt-5">
-        <div className="mb-1.5 flex justify-between text-xs font-semibold text-[#13211F]/60">
-          <span>Collected from bookings</span>
-          <span>{collected}%</span>
+      <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
+        <div className="rounded-xl bg-[#F2F4F1] p-3">
+          <dt className="text-xs text-[#0B1F1D]/55">Available</dt>
+          <dd className="fd-num font-bold text-[#0B1F1D]">{inr(bucket.availableToTransfer)}</dd>
         </div>
-        <div className="h-2.5 overflow-hidden rounded-full bg-[#E8F1EE]">
-          <div
-            className="fd-anim h-full rounded-full bg-[#0F3D3A]"
-            style={{ width: `${collected}%`, animation: "fd-grow .8s ease-out" }}
-          />
+        <div className="rounded-xl bg-[#F0603A]/8 p-3">
+          <dt className="text-xs text-[#0B1F1D]/55">Spent</dt>
+          <dd className="fd-num font-bold text-[#a53a1a]">{inr(bucket.spent)}</dd>
         </div>
-      </div>
-
-      <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
-        <div className="rounded-2xl bg-[#E8F1EE] p-3">
-          <p className="text-xs text-[#13211F]/55">Received</p>
-          <p className="font-bold text-[#0F3D3A]">{inr(bucket.received)}</p>
+        <div className="rounded-xl bg-[#D9F2E6]/70 p-3">
+          <dt className="text-xs text-[#0B1F1D]/55">Received</dt>
+          <dd className="fd-num font-bold text-[#0F3D3A]">{inr(bucket.received)}</dd>
         </div>
-        <div className="rounded-2xl bg-[#E4572E]/10 p-3">
-          <p className="text-xs text-[#13211F]/55">Pending</p>
-          <p className="font-bold text-[#9C3418]">{inr(bucket.pending)}</p>
+        <div className="rounded-xl bg-[#F6D54A]/22 p-3">
+          <dt className="text-xs text-[#0B1F1D]/55">Pending</dt>
+          <dd className="fd-num font-bold text-[#6b5500]">{inr(bucket.pending)}</dd>
         </div>
-      </div>
+      </dl>
     </article>
+  );
+}
+
+function StatRow({ label, value, dot }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-3">
+      <span className="flex items-center gap-2.5 text-sm font-medium text-[#0B1F1D]/65">
+        <span className={`h-2.5 w-2.5 rounded-full ${dot}`} />
+        {label}
+      </span>
+      <span className="fd-num text-base font-bold text-[#0B1F1D]">{value}</span>
+    </div>
   );
 }
 
@@ -154,16 +195,22 @@ export default function FinanceDashboard() {
   const [bookings, setBookings] = useState([]);
   const [users, setUsers] = useState([]);
   const [transfers, setTransfers] = useState([]);
+  const [expenses, setExpenses] = useState([]);
+  const [expenseAmount, setExpenseAmount] = useState("");
+  const [expenseCategory, setExpenseCategory] = useState("EMI");
+  const [expenseNote, setExpenseNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [transferMessage, setTransferMessage] = useState("");
   const [financeNotice, setFinanceNotice] = useState("");
-  const [fromUserId, setFromUserId] = useState("");
+
   const [toUserId, setToUserId] = useState("");
   const [transferAmount, setTransferAmount] = useState("");
   const [transferNote, setTransferNote] = useState("");
   const [transferring, setTransferring] = useState(false);
   const [historyFilter, setHistoryFilter] = useState("ALL");
+  const [actionTab, setActionTab] = useState("transfer");
+  const [historyTab, setHistoryTab] = useState("transfers");
   const statusSnapshot = useRef(new Map());
 
   async function loadFinanceData(showLoading = true) {
@@ -171,10 +218,11 @@ export default function FinanceDashboard() {
     setError("");
 
     try {
-      const [usersResult, bookingsResult, transfersResult] = await Promise.all([
+      const [usersResult, bookingsResult, transfersResult, expensesResult] = await Promise.all([
         callAppsScript("getBookingUsers"),
         callAppsScript("getBookings"),
         callAppsScript("getFinanceTransfers"),
+        callAppsScript("getFinanceExpenses"),
       ]);
 
       if (!usersResult.success) {
@@ -187,6 +235,8 @@ export default function FinanceDashboard() {
         throw new Error(transfersResult.message || "Unable to load transfers.");
       }
 
+      if (!expensesResult.success) throw new Error(expensesResult.message || "Unable to load expenses.");
+      setExpenses(expensesResult.expenses || []);
       const nextTransfers = transfersResult.transfers || [];
       const currentUser = getCurrentFinanceUser();
       const previousStatuses = statusSnapshot.current;
@@ -251,6 +301,7 @@ export default function FinanceDashboard() {
           id: String(user.id),
           name: user.name,
           startingBalance: 0,
+          spent: 0,
           balance: 0,
           availableToTransfer: 0,
           pendingOutgoing: 0,
@@ -262,10 +313,7 @@ export default function FinanceDashboard() {
     );
 
     const userByName = new Map(
-      users.map((user) => [
-        String(user.name).trim().toLowerCase(),
-        String(user.id),
-      ])
+      users.map((user) => [String(user.name).trim().toLowerCase(), String(user.id)])
     );
 
     bookings.forEach((booking) => {
@@ -280,7 +328,7 @@ export default function FinanceDashboard() {
 
       if (!bucket) return;
 
-      bucket.startingBalance += Number(booking.total) || 0;
+      bucket.startingBalance += Number(booking.received) || 0;
       bucket.received += Number(booking.received) || 0;
       bucket.pending += Number(booking.pending) || 0;
       bucket.bookings += 1;
@@ -303,15 +351,24 @@ export default function FinanceDashboard() {
       }
     });
 
+    expenses.forEach((expense) => {
+      const bucket = byId.get(String(expense.userId));
+      if (bucket) {
+        bucket.balance -= Number(expense.amount) || 0;
+        bucket.spent += Number(expense.amount) || 0;
+      }
+    });
     byId.forEach((bucket) => {
-      bucket.availableToTransfer =
-        bucket.balance - bucket.pendingOutgoing;
+      bucket.availableToTransfer = bucket.balance - bucket.pendingOutgoing;
     });
 
     return [...byId.values()].sort((a, b) => b.balance - a.balance);
-  }, [users, bookings, transfers]);
+  }, [users, bookings, transfers, expenses]);
 
   const currentUser = getCurrentFinanceUser();
+  const fromUserId = String(currentUser?.id || "");
+  const expenseUserId = String(currentUser?.id || "");
+  const expenseBucket = buckets.find((b) => b.id === expenseUserId);
 
   const totals = useMemo(
     () => ({
@@ -322,11 +379,13 @@ export default function FinanceDashboard() {
     [buckets]
   );
 
+  const totalExpenses = useMemo(
+    () => expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0),
+    [expenses]
+  );
+
   const awaitingMe = useMemo(
-    () =>
-      transfers.filter(
-        (t) => t.status === "PENDING" && t.toUserId === currentUser?.id
-      ),
+    () => transfers.filter((t) => t.status === "PENDING" && t.toUserId === currentUser?.id),
     [transfers, currentUser?.id]
   );
 
@@ -339,11 +398,6 @@ export default function FinanceDashboard() {
   );
 
   const sender = buckets.find((b) => b.id === fromUserId);
-
-  function swapUsers() {
-    setFromUserId(toUserId);
-    setToUserId(fromUserId);
-  }
 
   async function handleTransfer(event) {
     event.preventDefault();
@@ -383,9 +437,7 @@ export default function FinanceDashboard() {
         throw new Error(result.message || "Unable to send transfer request.");
       }
 
-      setTransferMessage(
-        result.message || "Transfer request sent for recipient approval."
-      );
+      setTransferMessage(result.message || "Transfer request sent for recipient approval.");
       setTransferAmount("");
       setTransferNote("");
       await loadFinanceData();
@@ -403,9 +455,7 @@ export default function FinanceDashboard() {
 
     try {
       const result = await callAppsScript(
-        decision === "ACCEPTED"
-          ? "acceptFinanceTransfer"
-          : "rejectFinanceTransfer",
+        decision === "ACCEPTED" ? "acceptFinanceTransfer" : "rejectFinanceTransfer",
         {
           transferId,
           actionById: currentUser?.id || "",
@@ -425,92 +475,127 @@ export default function FinanceDashboard() {
     }
   }
 
+  async function handleExpense(event) {
+    event.preventDefault();
+    setError("");
+    setTransferMessage("");
+    const amount = Math.round(Number(expenseAmount) * 100) / 100;
+    const bucket = buckets.find((b) => b.id === expenseUserId);
+    if (
+      !currentUser?.id ||
+      !bucket ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      amount > bucket.availableToTransfer ||
+      !expenseNote.trim()
+    ) {
+      setError("Please log in and enter a valid amount within your available balance and a description.");
+      return;
+    }
+    setTransferring(true);
+    try {
+      const result = await callAppsScript("recordFinanceExpense", {
+        userId: expenseUserId,
+        amount,
+        category: expenseCategory,
+        description: expenseNote.trim(),
+        createdById: expenseUserId,
+      });
+      if (!result.success) throw new Error(result.message || "Unable to record expense.");
+      setTransferMessage("Expense recorded successfully.");
+      setExpenseAmount("");
+      setExpenseNote("");
+      await loadFinanceData();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setTransferring(false);
+    }
+  }
+
+  const segBtn = (active) =>
+    `flex-1 rounded-xl px-3 py-2 text-sm font-bold transition ${focusRing} ${
+      active ? "bg-white text-[#0B1F1D] shadow-sm" : "text-[#0B1F1D]/55 hover:text-[#0B1F1D]"
+    }`;
+
   const filterBtn = (key, label) => (
     <button
       key={key}
       type="button"
       onClick={() => setHistoryFilter(key)}
-      className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+      className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${focusRing} ${
         historyFilter === key
-          ? "bg-[#0F3D3A] text-white"
-          : "bg-[#E8F1EE] text-[#0F3D3A] hover:bg-[#d6e6e1]"
+          ? "bg-[#0B1F1D] text-white"
+          : "bg-[#F2F4F1] text-[#0B1F1D]/70 hover:bg-[#E3EAE6]"
       }`}
     >
       {label}
     </button>
   );
 
+  const primaryBtn =
+    "flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 font-bold transition active:scale-[.99] disabled:cursor-not-allowed disabled:opacity-45 " +
+    focusRing;
+
   return (
-    <main className="fd-font relative min-h-screen bg-[#E8F1EE] px-4 py-6 text-[#13211F] md:px-8 md:py-10">
+    <main className="fd-root relative min-h-screen bg-[#F2F4F1] text-[#0B1F1D]">
       <style>{CSS}</style>
 
       {transferring && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0A2B29]/70 text-white backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0B1F1D]/70 px-6 text-center text-white backdrop-blur-sm"
         >
-          <Loader2 size={42} className="animate-spin text-[#F6D54A]" />
-          <p className="mt-4 font-semibold">Processing transfer...</p>
-          <p className="mt-1 text-sm text-white/70">
-            Recording the request or updating the accepted transfer
-          </p>
+          <Loader2 size={40} className="animate-spin text-[#D7F25C]" />
+          <p className="mt-4 font-bold">Processing transaction…</p>
+          <p className="mt-1 text-sm text-white/70">Updating finance records</p>
         </div>
       )}
 
-      <div className="mx-auto max-w-6xl">
-        {/* Header */}
-        <header className="relative flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-[2rem] bg-[#0F3D3A] px-6 py-5 text-white">
-          <div
-            className="fd-anim pointer-events-none absolute inset-x-0 bottom-0 h-1 opacity-50"
-            style={{
-              backgroundImage:
-                "repeating-linear-gradient(90deg,#F6D54A 0 24px,transparent 24px 48px)",
-              animation: "fd-road 1.4s linear infinite",
-            }}
-          />
-          <div className="relative flex items-center gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#F6D54A] text-[#13211F]">
-              <Wallet size={23} />
+      {/* Top bar */}
+      <header className="sticky top-0 z-30 border-b border-[#0F3D3A]/8 bg-[#F2F4F1]/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 md:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#0F3D3A] text-[#D7F25C]">
+              <Wallet size={20} />
             </div>
-            <div>
-              <p className="text-xs font-medium text-white/70">Swamiccha Car Rental</p>
-              <h1 className="text-xl font-extrabold tracking-tight md:text-2xl">
-                Finance buckets
-              </h1>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium text-[#0B1F1D]/55">Swamiccha Car Rental</p>
+              <h1 className="fd-num truncate text-lg font-bold leading-tight">Finance buckets</h1>
             </div>
           </div>
-
-          <div className="relative flex flex-wrap items-center gap-2">
-            <span className="fd-plate hidden rounded-md border-2 border-[#13211F] bg-[#F6D54A] px-3 py-0.5 text-lg font-bold tracking-[.15em] text-[#13211F] sm:block">
-              MH 05 FINANCE
-            </span>
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => loadFinanceData()}
               disabled={loading}
-              className="flex items-center gap-2 rounded-full border border-white/30 px-4 py-2 text-sm font-medium transition hover:bg-white hover:text-[#0F3D3A] disabled:opacity-50"
+              aria-label="Refresh"
+              className={`flex h-10 items-center gap-2 rounded-full bg-white px-3.5 text-sm font-semibold ring-1 ring-[#0F3D3A]/12 transition hover:bg-[#E3EAE6] disabled:opacity-50 ${focusRing}`}
             >
               <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-              Refresh
+              <span className="hidden sm:inline">Refresh</span>
             </button>
             <button
               type="button"
               onClick={() => navigate("/admin/dashboard")}
-              className="flex items-center gap-2 rounded-full bg-[#F6D54A] px-4 py-2 text-sm font-bold text-[#13211F] transition hover:brightness-95"
+              aria-label="Back to dashboard"
+              className={`flex h-10 items-center gap-2 rounded-full bg-[#0B1F1D] px-3.5 text-sm font-semibold text-white transition hover:bg-[#0F3D3A] ${focusRing}`}
             >
               <ArrowLeft size={16} />
-              Dashboard
+              <span className="hidden sm:inline">Dashboard</span>
             </button>
           </div>
-        </header>
+        </div>
+      </header>
 
+      <div className="mx-auto max-w-7xl px-4 pb-16 pt-5 md:px-8 md:pt-8">
         {/* Alerts */}
-        <div className="mt-6 space-y-3 empty:hidden">
+        <div className="space-y-3 empty:hidden">
           {error && (
             <p
               role="alert"
-              className="flex items-start gap-2 rounded-2xl border border-[#E4572E]/30 bg-[#E4572E]/10 p-4 text-sm font-medium text-[#9C3418]"
+              className="flex items-start gap-2.5 rounded-2xl bg-[#F0603A]/10 p-4 text-sm font-medium text-[#a53a1a] ring-1 ring-[#F0603A]/25"
             >
               <AlertCircle size={18} className="mt-0.5 shrink-0" />
               {error}
@@ -519,7 +604,7 @@ export default function FinanceDashboard() {
           {transferMessage && (
             <p
               role="status"
-              className="flex items-start gap-2 rounded-2xl border border-[#0F3D3A]/25 bg-[#0F3D3A]/10 p-4 text-sm font-medium text-[#0F3D3A]"
+              className="flex items-start gap-2.5 rounded-2xl bg-[#D9F2E6] p-4 text-sm font-medium text-[#0F3D3A] ring-1 ring-[#0F3D3A]/15"
             >
               <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
               {transferMessage}
@@ -528,16 +613,16 @@ export default function FinanceDashboard() {
           {financeNotice && (
             <div
               role="status"
-              className="flex items-center justify-between gap-4 rounded-2xl bg-[#F6D54A]/60 p-4 text-sm font-medium text-[#3d3200]"
+              className="flex items-start justify-between gap-3 rounded-2xl bg-[#F6D54A]/45 p-4 text-sm font-medium text-[#3d3200]"
             >
-              <span className="flex items-start gap-2">
+              <span className="flex items-start gap-2.5">
                 <BellRing size={18} className="mt-0.5 shrink-0" />
                 {financeNotice}
               </span>
               <button
                 type="button"
                 onClick={() => setFinanceNotice("")}
-                className="rounded-full p-1 hover:bg-black/10"
+                className={`rounded-full p-1 hover:bg-black/10 ${focusRing}`}
                 aria-label="Dismiss notification"
               >
                 <X size={16} />
@@ -546,54 +631,80 @@ export default function FinanceDashboard() {
           )}
         </div>
 
-        {/* Totals */}
-        <section className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <TotalTile
-            tone="dark"
-            label="Total held in buckets"
-            value={loading ? "…" : inr(totals.held)}
-          />
-          <TotalTile label="Booking received" value={loading ? "…" : inr(totals.received)} />
-          <TotalTile label="Booking pending" value={loading ? "…" : inr(totals.pending)} />
-          <TotalTile
-            label="Awaiting your approval"
-            value={loading ? "…" : awaitingMe.length}
-          />
+        {/* Hero */}
+        <section className="fd-rise mt-5 grid gap-4 lg:grid-cols-[1.45fr_1fr]">
+          <div className="fd-hero relative overflow-hidden rounded-[2rem] p-6 text-white md:p-8">
+            <div className="fd-grid-lines pointer-events-none absolute inset-0" />
+            <div className="relative">
+              <div className="flex items-center gap-3">
+                <Avatar name={currentUser?.name} size={36} tone="lime" />
+                <p className="min-w-0 truncate text-sm font-medium text-white/75">
+                  {currentUser?.name ? `${currentUser.name}’s bucket` : "Please log in"}
+                </p>
+              </div>
+
+              <p className="fd-num mt-6 break-words text-[2.5rem] font-extrabold leading-none text-white sm:text-5xl md:text-6xl">
+                {loading ? "…" : inr(sender?.balance)}
+              </p>
+              <p className="mt-2 text-sm text-white/60">Current balance</p>
+
+              <div className="mt-7 grid grid-cols-3 gap-2 sm:gap-3">
+                {[
+                  ["Available", sender?.availableToTransfer],
+                  ["Reserved", sender?.pendingOutgoing],
+                  ["Spent", sender?.spent],
+                ].map(([label, val]) => (
+                  <div key={label} className="rounded-2xl bg-white/8 p-3 ring-1 ring-white/10 sm:p-4">
+                    <p className="text-[11px] font-medium text-white/60 sm:text-xs">{label}</p>
+                    <p className="fd-num mt-0.5 truncate text-sm font-bold text-[#D7F25C] sm:text-lg">
+                      {loading ? "…" : inr(val)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className={`${surface} p-5 md:p-6`}>
+            <h2 className="fd-num text-base font-bold">All buckets combined</h2>
+            <div className="mt-2 divide-y divide-[#0F3D3A]/8">
+              <StatRow label="Held in buckets" value={loading ? "…" : inr(totals.held)} dot="bg-[#0F3D3A]" />
+              <StatRow label="Booking received" value={loading ? "…" : inr(totals.received)} dot="bg-[#7CC9A0]" />
+              <StatRow label="Booking pending" value={loading ? "…" : inr(totals.pending)} dot="bg-[#F6D54A]" />
+              <StatRow label="Total expenses" value={loading ? "…" : inr(totalExpenses)} dot="bg-[#F0603A]" />
+              <StatRow label="Awaiting your approval" value={loading ? "…" : awaitingMe.length} dot="bg-[#D7F25C]" />
+            </div>
+          </div>
         </section>
 
-        {/* Approvals for me */}
+        {/* Approvals */}
         {awaitingMe.length > 0 && (
-          <section className="mt-6 rounded-3xl border-2 border-[#F6D54A] bg-[#F6D54A]/25 p-5">
-            <h2 className="flex items-center gap-2 text-lg font-extrabold text-[#0F3D3A]">
+          <section className="mt-5 rounded-[1.75rem] bg-[#F6D54A]/30 p-4 ring-1 ring-[#F6D54A] md:p-6">
+            <h2 className="fd-num flex items-center gap-2 text-base font-bold">
               <BellRing size={18} />
               Waiting for your approval
             </h2>
-            <ul className="mt-3 space-y-3">
+            <ul className="mt-3 grid gap-3 md:grid-cols-2">
               {awaitingMe.map((t) => (
-                <li
-                  key={t.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4"
-                >
+                <li key={t.id} className="flex flex-col gap-3 rounded-2xl bg-white p-4">
                   <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2 font-bold">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
                       {t.fromUser}
                       <ArrowRight size={14} className="text-[#0F3D3A]" />
                       You
-                      <span className="rounded-full bg-[#0F3D3A] px-3 py-0.5 text-sm text-[#F6D54A]">
-                        {inr(t.amount)}
-                      </span>
                     </p>
-                    <p className="mt-1 text-xs text-[#13211F]/55">
+                    <p className="fd-num mt-1 text-2xl font-bold text-[#0F3D3A]">{inr(t.amount)}</p>
+                    <p className="mt-1 text-xs text-[#0B1F1D]/55">
                       {t.transferredAt}
                       {t.note ? ` · ${t.note}` : ""}
                     </p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       disabled={transferring}
                       onClick={() => handleTransferDecision(t.id, "ACCEPTED")}
-                      className="flex items-center gap-1 rounded-full bg-[#0F3D3A] px-4 py-2 text-sm font-bold text-white shadow-[0_3px_0_0_#0A2B29] transition hover:bg-[#145049] active:translate-y-0.5 active:shadow-none disabled:opacity-50"
+                      className={`flex items-center justify-center gap-1.5 rounded-xl bg-[#0F3D3A] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#145049] disabled:opacity-50 ${focusRing}`}
                     >
                       <Check size={15} /> Accept
                     </button>
@@ -601,7 +712,7 @@ export default function FinanceDashboard() {
                       type="button"
                       disabled={transferring}
                       onClick={() => handleTransferDecision(t.id, "REJECTED")}
-                      className="flex items-center gap-1 rounded-full border-2 border-[#E4572E]/50 px-4 py-2 text-sm font-bold text-[#9C3418] transition hover:bg-[#E4572E]/10 disabled:opacity-50"
+                      className={`flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold text-[#a53a1a] ring-1 ring-[#F0603A]/40 transition hover:bg-[#F0603A]/10 disabled:opacity-50 ${focusRing}`}
                     >
                       <X size={15} /> Reject
                     </button>
@@ -612,24 +723,223 @@ export default function FinanceDashboard() {
           </section>
         )}
 
-        {/* Buckets + transfer form */}
-        <div className="mt-8 grid items-start gap-6 lg:grid-cols-[1fr_360px]">
+        {/* Buckets + actions */}
+        <div className="mt-8 grid items-start gap-6 lg:grid-cols-[1fr_380px]">
+          {/* On mobile the action panel comes first so it is easy to reach */}
+          <aside className="order-first lg:sticky lg:top-24 lg:order-last">
+            <div className={`${surface} p-4 sm:p-5`}>
+              <div role="tablist" className="flex gap-1 rounded-2xl bg-[#E3EAE6] p-1">
+                <button
+                  role="tab"
+                  aria-selected={actionTab === "transfer"}
+                  type="button"
+                  onClick={() => setActionTab("transfer")}
+                  className={segBtn(actionTab === "transfer")}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <ArrowRightLeft size={15} /> Transfer
+                  </span>
+                </button>
+                <button
+                  role="tab"
+                  aria-selected={actionTab === "expense"}
+                  type="button"
+                  onClick={() => setActionTab("expense")}
+                  className={segBtn(actionTab === "expense")}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Receipt size={15} /> Expense
+                  </span>
+                </button>
+              </div>
+
+              {actionTab === "transfer" ? (
+                <form onSubmit={handleTransfer} className="mt-5">
+                  <p className="text-sm text-[#0B1F1D]/60">
+                    Move money to another bucket. The recipient must approve it.
+                  </p>
+
+                  <p className="mt-4 text-sm font-semibold">From</p>
+                  <div className="mt-1.5 flex items-center gap-3 rounded-xl bg-[#F2F4F1] px-3.5 py-3">
+                    <Avatar name={currentUser?.name || "U"} size={36} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold">{currentUser?.name || "Please log in"}</p>
+                      <p className="text-xs text-[#0B1F1D]/60">
+                        {loading
+                          ? "Loading balance…"
+                          : sender
+                          ? `${inr(sender.availableToTransfer)} available`
+                          : "Bucket unavailable"}
+                      </p>
+                    </div>
+                    {fromUserId && (
+                      <span className="rounded-full bg-[#D7F25C] px-2.5 py-1 text-[11px] font-bold">You</span>
+                    )}
+                  </div>
+
+                  <label className="mt-4 block text-sm font-semibold">
+                    To
+                    <select
+                      value={toUserId}
+                      onChange={(event) => setToUserId(event.target.value)}
+                      required
+                      className={fieldClass}
+                    >
+                      <option value="">Select recipient</option>
+                      {buckets
+                        .filter((bucket) => bucket.id !== fromUserId)
+                        .map((bucket) => (
+                          <option key={bucket.id} value={bucket.id}>
+                            {bucket.name} · {inr(bucket.balance)}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+
+                  <label className="mt-4 block text-sm font-semibold">
+                    Amount (₹)
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="0.01"
+                      step="0.01"
+                      value={transferAmount}
+                      onChange={(event) => setTransferAmount(event.target.value)}
+                      required
+                      className={fieldClass}
+                      placeholder="Enter amount"
+                    />
+                  </label>
+                  {sender && (
+                    <p className="mt-2 text-xs text-[#0B1F1D]/55">
+                      You can send up to{" "}
+                      <b className="text-[#0F3D3A]">{inr(sender.availableToTransfer)}</b>
+                    </p>
+                  )}
+
+                  <label className="mt-4 block text-sm font-semibold">
+                    Note (optional)
+                    <input
+                      value={transferNote}
+                      onChange={(event) => setTransferNote(event.target.value)}
+                      className={fieldClass}
+                      placeholder="Reason for transfer"
+                    />
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={
+                      transferring ||
+                      loading ||
+                      !fromUserId ||
+                      !sender ||
+                      sender.availableToTransfer <= 0 ||
+                      !toUserId ||
+                      toUserId === fromUserId
+                    }
+                    className={`${primaryBtn} mt-6 bg-[#0F3D3A] text-white hover:bg-[#145049]`}
+                  >
+                    <ArrowRightLeft size={17} />
+                    {transferring ? "Sending request…" : "Request transfer"}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleExpense} className="mt-5">
+                  <p className="text-sm text-[#0B1F1D]/60">
+                    Log a cost. It is deducted from your bucket right away.
+                  </p>
+
+                  <p className="mt-4 text-sm font-semibold">Paid by</p>
+                  <div className="mt-1.5 flex items-center gap-3 rounded-xl bg-[#F2F4F1] px-3.5 py-3">
+                    <Avatar name={currentUser?.name || "U"} size={36} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold">{currentUser?.name || "Please log in"}</p>
+                      <p className="text-xs text-[#0B1F1D]/60">
+                        {loading
+                          ? "Loading balance…"
+                          : expenseBucket
+                          ? `${inr(expenseBucket.availableToTransfer)} available`
+                          : "Bucket unavailable"}
+                      </p>
+                    </div>
+                    {expenseUserId && (
+                      <span className="rounded-full bg-[#D7F25C] px-2.5 py-1 text-[11px] font-bold">You</span>
+                    )}
+                  </div>
+
+                  <label className="mt-4 block text-sm font-semibold">
+                    Category
+                    <select
+                      className={fieldClass}
+                      value={expenseCategory}
+                      onChange={(e) => setExpenseCategory(e.target.value)}
+                    >
+                      {["EMI", "Repair", "Servicing", "Insurance", "Fuel", "Car Wash", "Toll", "Other"].map((c) => (
+                        <option key={c}>{c}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="mt-4 block text-sm font-semibold">
+                    Amount (₹)
+                    <input
+                      required
+                      type="number"
+                      inputMode="decimal"
+                      min="0.01"
+                      step="0.01"
+                      className={fieldClass}
+                      value={expenseAmount}
+                      onChange={(e) => setExpenseAmount(e.target.value)}
+                      placeholder="Enter amount"
+                    />
+                  </label>
+
+                  <label className="mt-4 block text-sm font-semibold">
+                    Description
+                    <textarea
+                      required
+                      rows={3}
+                      maxLength={500}
+                      className={`${fieldClass} resize-none`}
+                      value={expenseNote}
+                      onChange={(e) => setExpenseNote(e.target.value)}
+                      placeholder="What was this for?"
+                    />
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={loading || transferring || !expenseBucket || expenseBucket.availableToTransfer <= 0}
+                    className={`${primaryBtn} mt-6 bg-[#F0603A] text-white hover:bg-[#dc5430]`}
+                  >
+                    <TrendingDown size={17} />
+                    Record expense &amp; deduct
+                  </button>
+                </form>
+              )}
+            </div>
+          </aside>
+
           <section>
-            <h2 className="text-xl font-extrabold text-[#0F3D3A]">
-              Amount held by each user
-            </h2>
-            <p className="mt-1 text-sm text-[#13211F]/60">
-              Every registered user is listed, including zero balances. A transfer
-              updates the recipient’s bucket only after acceptance.
-            </p>
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <h2 className="fd-num text-xl font-bold">Amount held by each user</h2>
+                <p className="mt-1 max-w-xl text-sm text-[#0B1F1D]/60">
+                  Everyone is listed, including zero balances. A transfer reaches the recipient’s bucket
+                  only after they accept it.
+                </p>
+              </div>
+            </div>
 
             {loading ? (
-              <div className={`${card} mt-5 flex items-center gap-3 p-6 text-sm text-[#13211F]/60`}>
+              <div className={`${surface} mt-5 flex items-center gap-3 p-6 text-sm text-[#0B1F1D]/60`}>
                 <Loader2 size={18} className="animate-spin text-[#0F3D3A]" />
-                Loading finance...
+                Loading finance…
               </div>
             ) : (
-              <div className="mt-5 grid gap-5 sm:grid-cols-2">
+              <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-2">
                 {buckets.map((bucket) => (
                   <BucketCard
                     key={bucket.id}
@@ -640,176 +950,196 @@ export default function FinanceDashboard() {
               </div>
             )}
           </section>
-
-          <aside className="lg:sticky lg:top-6">
-            <form onSubmit={handleTransfer} className={`${card} p-6`}>
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0F3D3A] text-[#F6D54A]">
-                  <Landmark size={18} />
-                </div>
-                <div>
-                  <h2 className="font-extrabold text-[#0F3D3A]">Transfer between buckets</h2>
-                  <p className="text-xs text-[#13211F]/55">Recipient must approve</p>
-                </div>
-              </div>
-
-              <label className="mt-5 block text-sm font-semibold">
-                From
-                <select
-                  value={fromUserId}
-                  onChange={(event) => setFromUserId(event.target.value)}
-                  required
-                  className={fieldClass}
-                >
-                  <option value="">Select sender</option>
-                  {buckets.map((bucket) => (
-                    <option key={bucket.id} value={bucket.id}>
-                      {bucket.name} · {inr(bucket.availableToTransfer)} available
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="my-2 flex justify-center">
-                <button
-                  type="button"
-                  onClick={swapUsers}
-                  aria-label="Swap sender and recipient"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F6D54A] text-[#13211F] transition hover:rotate-180 hover:brightness-95"
-                >
-                  <ArrowUpDown size={16} />
-                </button>
-              </div>
-
-              <label className="block text-sm font-semibold">
-                To
-                <select
-                  value={toUserId}
-                  onChange={(event) => setToUserId(event.target.value)}
-                  required
-                  className={fieldClass}
-                >
-                  <option value="">Select recipient</option>
-                  {buckets.map((bucket) => (
-                    <option key={bucket.id} value={bucket.id}>
-                      {bucket.name} · {inr(bucket.balance)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="mt-4 block text-sm font-semibold">
-                Amount (₹)
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  value={transferAmount}
-                  onChange={(event) => setTransferAmount(event.target.value)}
-                  required
-                  className={fieldClass}
-                  placeholder="Enter amount"
-                />
-              </label>
-              {sender && (
-                <p className="mt-2 text-xs text-[#13211F]/55">
-                  {sender.name} can send up to{" "}
-                  <b className="text-[#0F3D3A]">{inr(sender.availableToTransfer)}</b>
-                </p>
-              )}
-
-              <label className="mt-4 block text-sm font-semibold">
-                Note (optional)
-                <input
-                  value={transferNote}
-                  onChange={(event) => setTransferNote(event.target.value)}
-                  className={fieldClass}
-                  placeholder="Reason for transfer"
-                />
-              </label>
-
-              <button
-                type="submit"
-                disabled={transferring || loading}
-                className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0F3D3A] px-5 py-3.5 font-bold text-white shadow-[0_6px_0_0_#0A2B29] transition hover:bg-[#145049] active:translate-y-1 active:shadow-[0_2px_0_0_#0A2B29] disabled:opacity-50"
-              >
-                <ArrowRightLeft size={17} />
-                {transferring ? "Sending request..." : "Request bucket transfer"}
-              </button>
-            </form>
-          </aside>
         </div>
 
         {/* History */}
-        <section className={`${card} mt-10 p-5 md:p-7`}>
+        <section className={`${surface} mt-10 p-4 md:p-7`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 text-xl font-extrabold text-[#0F3D3A]">
+            <h2 className="fd-num flex items-center gap-2 text-xl font-bold">
               <History size={20} />
-              Transfer history
+              History
             </h2>
-            <div className="flex flex-wrap gap-2">
-              {filterBtn("ALL", "All")}
-              {filterBtn("PENDING", "Pending")}
-              {filterBtn("ACCEPTED", "Accepted")}
-              {filterBtn("REJECTED", "Rejected")}
+            <div role="tablist" className="flex w-full gap-1 rounded-2xl bg-[#E3EAE6] p-1 sm:w-64">
+              <button
+                role="tab"
+                aria-selected={historyTab === "transfers"}
+                type="button"
+                onClick={() => setHistoryTab("transfers")}
+                className={segBtn(historyTab === "transfers")}
+              >
+                Transfers
+              </button>
+              <button
+                role="tab"
+                aria-selected={historyTab === "expenses"}
+                type="button"
+                onClick={() => setHistoryTab("expenses")}
+                className={segBtn(historyTab === "expenses")}
+              >
+                Expenses
+              </button>
             </div>
           </div>
 
-          {filteredTransfers.length === 0 ? (
-            <p className="mt-5 rounded-2xl bg-[#E8F1EE] p-5 text-center text-sm text-[#13211F]/60">
-              {transfers.length === 0
-                ? "No transfers recorded yet."
-                : "No transfers match this filter."}
+          {historyTab === "transfers" ? (
+            <>
+              <div className="fd-scroll -mx-1 mt-4 flex gap-2 overflow-x-auto px-1 pb-1">
+                {filterBtn("ALL", "All")}
+                {filterBtn("PENDING", "Pending")}
+                {filterBtn("ACCEPTED", "Accepted")}
+                {filterBtn("REJECTED", "Rejected")}
+              </div>
+
+              {filteredTransfers.length === 0 ? (
+                <p className="mt-5 rounded-2xl bg-[#F2F4F1] p-6 text-center text-sm text-[#0B1F1D]/60">
+                  {transfers.length === 0
+                    ? "No transfers yet. Send one from the Transfer tab."
+                    : "No transfers match this filter."}
+                </p>
+              ) : (
+                <>
+                  {/* Mobile cards */}
+                  <ul className="mt-4 space-y-3 md:hidden">
+                    {filteredTransfers.map((transfer) => (
+                      <li key={transfer.id} className="rounded-2xl bg-[#F2F4F1] p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-bold">
+                            <span className="truncate">{transfer.fromUser}</span>
+                            <ArrowRight size={13} className="shrink-0 text-[#0F3D3A]" />
+                            <span className="truncate">{transfer.toUser}</span>
+                          </p>
+                          <Pill status={transfer.status} />
+                        </div>
+                        <p className="fd-num mt-2 text-xl font-bold text-[#0F3D3A]">{inr(transfer.amount)}</p>
+                        <p className="mt-1 text-xs text-[#0B1F1D]/55">
+                          {transfer.transferredAt}
+                          {transfer.transferredBy ? ` · by ${transfer.transferredBy}` : ""}
+                        </p>
+                        {transfer.note && <p className="mt-1 text-sm text-[#0B1F1D]/75">{transfer.note}</p>}
+                        {transfer.status === "PENDING" && transfer.toUserId === currentUser?.id && (
+                          <p className="mt-2 text-xs font-bold text-[#6b5500]">Needs your approval</p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+
+                  {/* Desktop table */}
+                  <div className="fd-scroll mt-4 hidden overflow-x-auto md:block">
+                    <table className="w-full min-w-[820px] text-left text-sm">
+                      <thead>
+                        <tr className="bg-[#F2F4F1] text-[#0B1F1D]/60">
+                          {["Date", "From", "To", "Amount", "Transferred by", "Note", "Status"].map(
+                            (h, i, arr) => (
+                              <th
+                                key={h}
+                                className={`px-3 py-3 text-xs font-bold ${i === 0 ? "rounded-l-xl" : ""} ${
+                                  i === arr.length - 1 ? "rounded-r-xl" : ""
+                                }`}
+                              >
+                                {h}
+                              </th>
+                            )
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredTransfers.map((transfer) => (
+                          <tr
+                            key={transfer.id}
+                            className="border-b border-[#0F3D3A]/8 transition hover:bg-[#F2F4F1]/70"
+                          >
+                            <td className="whitespace-nowrap px-3 py-3.5 text-[#0B1F1D]/65">
+                              {transfer.transferredAt}
+                            </td>
+                            <td className="px-3 py-3.5 font-semibold">{transfer.fromUser}</td>
+                            <td className="px-3 py-3.5 font-semibold">{transfer.toUser}</td>
+                            <td className="fd-num whitespace-nowrap px-3 py-3.5 font-bold text-[#0F3D3A]">
+                              {inr(transfer.amount)}
+                            </td>
+                            <td className="px-3 py-3.5">{transfer.transferredBy || "—"}</td>
+                            <td className="px-3 py-3.5">{transfer.note || "—"}</td>
+                            <td className="whitespace-nowrap px-3 py-3.5">
+                              <Pill status={transfer.status} />
+                              {transfer.status === "PENDING" && transfer.toUserId === currentUser?.id && (
+                                <span className="ml-2 text-xs font-semibold text-[#6b5500]">
+                                  Needs your approval
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </>
+          ) : expenses.length === 0 ? (
+            <p className="mt-5 rounded-2xl bg-[#F2F4F1] p-6 text-center text-sm text-[#0B1F1D]/60">
+              No expenses yet. Add one from the Expense tab.
             </p>
           ) : (
-            <div className="mt-5 overflow-x-auto">
-              <table className="w-full min-w-[900px] text-left text-sm">
-                <thead className="text-[#0F3D3A]">
-                  <tr className="bg-[#E8F1EE]">
-                    {["Date", "From", "To", "Amount", "Transferred by", "Note", "Status"].map(
-                      (h, i, arr) => (
-                        <th
-                          key={h}
-                          className={`px-3 py-3 font-bold ${i === 0 ? "rounded-l-xl" : ""} ${
-                            i === arr.length - 1 ? "rounded-r-xl" : ""
-                          }`}
-                        >
-                          {h}
-                        </th>
-                      )
+            <>
+              {/* Mobile cards */}
+              <ul className="mt-4 space-y-3 md:hidden">
+                {expenses.map((e) => (
+                  <li key={e.id} className="rounded-2xl bg-[#F2F4F1] p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold">{e.category}</p>
+                        <p className="text-xs text-[#0B1F1D]/55">
+                          {e.expenseDate} · {e.userName}
+                        </p>
+                      </div>
+                      <p className="fd-num shrink-0 font-bold text-[#a53a1a]">−{inr(e.amount)}</p>
+                    </div>
+                    {e.description && <p className="mt-2 text-sm text-[#0B1F1D]/75">{e.description}</p>}
+                    {e.createdBy && (
+                      <p className="mt-1 text-xs text-[#0B1F1D]/50">Recorded by {e.createdBy}</p>
                     )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredTransfers.map((transfer) => (
-                    <tr
-                      key={transfer.id}
-                      className="border-b border-[#0F3D3A]/10 transition hover:bg-[#E8F1EE]/60"
-                    >
-                      <td className="whitespace-nowrap px-3 py-3.5 text-[#13211F]/65">
-                        {transfer.transferredAt}
-                      </td>
-                      <td className="px-3 py-3.5 font-semibold">{transfer.fromUser}</td>
-                      <td className="px-3 py-3.5 font-semibold">{transfer.toUser}</td>
-                      <td className="whitespace-nowrap px-3 py-3.5 font-extrabold text-[#0F3D3A]">
-                        {inr(transfer.amount)}
-                      </td>
-                      <td className="px-3 py-3.5">{transfer.transferredBy || "—"}</td>
-                      <td className="px-3 py-3.5">{transfer.note || "—"}</td>
-                      <td className="px-3 py-3.5">
-                        <Pill status={transfer.status} />
-                        {transfer.status === "PENDING" &&
-                          transfer.toUserId === currentUser?.id && (
-                            <span className="ml-2 text-xs font-semibold text-[#8a6d00]">
-                              Needs your approval
-                            </span>
-                          )}
-                      </td>
+                  </li>
+                ))}
+              </ul>
+
+              {/* Desktop table */}
+              <div className="fd-scroll mt-4 hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[700px] text-left text-sm">
+                  <thead>
+                    <tr className="bg-[#F2F4F1] text-[#0B1F1D]/60">
+                      {["Date", "Paid by", "Category", "Description", "Amount", "Recorded by"].map(
+                        (h, i, arr) => (
+                          <th
+                            key={h}
+                            className={`px-3 py-3 text-xs font-bold ${i === 0 ? "rounded-l-xl" : ""} ${
+                              i === arr.length - 1 ? "rounded-r-xl" : ""
+                            }`}
+                          >
+                            {h}
+                          </th>
+                        )
+                      )}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {expenses.map((e) => (
+                      <tr
+                        key={e.id}
+                        className="border-b border-[#0F3D3A]/8 transition hover:bg-[#F2F4F1]/70"
+                      >
+                        <td className="whitespace-nowrap px-3 py-3.5 text-[#0B1F1D]/65">{e.expenseDate}</td>
+                        <td className="px-3 py-3.5 font-semibold">{e.userName}</td>
+                        <td className="px-3 py-3.5">{e.category}</td>
+                        <td className="px-3 py-3.5">{e.description}</td>
+                        <td className="fd-num whitespace-nowrap px-3 py-3.5 font-bold text-[#a53a1a]">
+                          −{inr(e.amount)}
+                        </td>
+                        <td className="px-3 py-3.5">{e.createdBy}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       </div>

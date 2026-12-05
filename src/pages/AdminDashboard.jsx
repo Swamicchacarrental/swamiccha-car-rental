@@ -11,10 +11,8 @@ import {
   IndianRupee,
   LogOut,
   Plus,
-  ArrowUpRight,
   Search,
   Phone,
-  Sparkles,
   Loader2,
   Wallet,
   RefreshCw,
@@ -78,10 +76,10 @@ export default function AdminDashboard() {
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [editBooking, setEditBooking] = useState(null);
   const [payAmount, setPayAmount] = useState("");
-  const [depositReturned, setDepositReturned] = useState(false);
+  const [depositCollected, setDepositCollected] = useState(false);
+const [depositReturned, setDepositReturned] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [showFinance, setShowFinance] = useState(false);
 
   async function loadBookings() {
     setLoading(true);
@@ -108,24 +106,60 @@ export default function AdminDashboard() {
   function openEdit(b) {
     setEditBooking(b);
     setPayAmount("");
-    setDepositReturned(false);
-    setSaveError("");
+setDepositCollected(false);
+setDepositReturned(false);
+setSaveError("");
   }
 
-  async function saveEdit() {
+  const isFullPayment =
+  Number(editBooking?.received || 0) +
+  Number(payAmount || 0) >=
+  Number(editBooking?.total || 0);
+
+const isReturnPeriodCompleted =
+  Number(editBooking?.refundEligibleAt || 0) > 0 &&
+  Date.now() >= Number(editBooking?.refundEligibleAt);
+
+const canRefundDeposit = Boolean(
+  editBooking?.depositCollected &&
+  !editBooking?.depositReturned &&
+  isFullPayment &&
+  isReturnPeriodCompleted
+);
+
+async function saveEdit() {
     const add = Number(payAmount || 0);
-    if (add < 0 || add > Number(editBooking.pending || 0)) {
-      setSaveError("Amount must be between 0 and " + inr(editBooking.pending));
-      return;
-    }
+    if (
+  !Number.isFinite(add) ||
+  add < 0 ||
+  add > Number(editBooking.pending || 0)
+) {
+  setSaveError(
+    "Amount must be between 0 and " + inr(editBooking.pending)
+  );
+  return;
+}
+
+if (depositReturned && !canRefundDeposit) {
+  setSaveError(
+    "Full rental payment and 24 hours after return are required for refund."
+  );
+  return;
+}
+
+if (!add && !depositCollected && !depositReturned) {
+  setSaveError("Please enter a payment or select a deposit action.");
+  return;
+}
     setSaving(true);
     setSaveError("");
     try {
-      const result = await callAppsScript("updateBooking", {
-        id: editBooking.id,
-        addReceived: add,
-        depositReturned,
-      });
+    const result = await callAppsScript("updateBooking", {
+  id: editBooking.id,
+  addReceived: add,
+  depositCollected,
+  depositReturned,
+});
       if (!result.success) throw new Error(result.message || "Update failed.");
       setEditBooking(null);
       await loadBookings();
@@ -136,35 +170,8 @@ export default function AdminDashboard() {
     }
   }
 
-  const totalBookings = loading ? "…" : summary ? summary.totalBookings : 0;
-  const totalAmount = loading ? "…" : inr(summary?.totalAmount);
-
-  const financeByUser = useMemo(() => {
-    const accounts = new Map();
-
-    bookings.forEach((booking) => {
-      const name = String(
-        booking.createdBy || booking.bookingFrom || "Unassigned"
-      ).trim();
-
-      const account = accounts.get(name) || {
-        name,
-        total: 0,
-        received: 0,
-        pending: 0,
-        bookings: 0,
-      };
-
-      account.total += Number(booking.total) || 0;
-      account.received += Number(booking.received) || 0;
-      account.pending += Number(booking.pending) || 0;
-      account.bookings += 1;
-
-      accounts.set(name, account);
-    });
-
-    return [...accounts.values()].sort((a, b) => b.total - a.total);
-  }, [bookings]);
+  const totalBookings = loading ? "…" : error ? "—" : summary?.totalBookings ?? bookings.length;
+  const totalAmount = loading ? "…" : error ? "—" : inr(summary?.totalAmount);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -280,139 +287,41 @@ export default function AdminDashboard() {
               Track bookings and rental income in one place.
             </p>
           </div>
-          <button
-            onClick={() => navigate("/admin/booking")}
-            className="flex items-center gap-2 rounded-2xl bg-[#0F3D3A] px-6 py-3.5 font-bold text-white shadow-[0_6px_0_0_#0A2B29] transition hover:bg-[#145049] active:translate-y-1 active:shadow-[0_2px_0_0_#0A2B29]"
-          >
-            <Plus size={18} />
-            Create booking
+        </section>
+
+        {/* Main actions */}
+        <section className="mt-6 grid gap-4 sm:grid-cols-2">
+          <button type="button" onClick={() => navigate("/admin/booking")}
+            className="flex items-center justify-center gap-3 rounded-2xl bg-[#0F3D3A] px-6 py-5 text-lg font-bold text-white transition hover:bg-[#145049]">
+            <Plus size={24} /> Create Booking
+          </button>
+          <button type="button" onClick={() => navigate("/admin/finance")}
+            className="flex items-center justify-center gap-3 rounded-2xl bg-[#F6D54A] px-6 py-5 text-lg font-bold text-[#0F3D3A] transition hover:brightness-95">
+            <Wallet size={24} /> Manage Finance
           </button>
         </section>
 
-        {/* Stats */}
-        <section className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+        {/* Business overview */}
+        <h3 className="mt-8 text-xl font-extrabold text-[#0F3D3A]">Business overview</h3>
+        <section className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <StatCard icon={CalendarDays} label="Total bookings" value={totalBookings} hint="All bookings recorded" />
+          <StatCard icon={IndianRupee} label="Total rental amount" value={totalAmount} hint="Total booked rental value" />
+          <StatCard icon={Wallet} label="Received amount" value={loading ? "…" : error ? "—" : inr(summary?.receivedAmount)} hint="Collected from customers" />
+          <StatCard icon={AlertCircle} label="Pending amount" value={loading ? "…" : error ? "—" : inr(summary?.pendingAmount)} hint="Still to be collected" />
           <StatCard
-            icon={CalendarDays}
-            label="Total bookings"
-            value={totalBookings}
-            hint="All bookings recorded"
-          />
-          <StatCard
-            icon={IndianRupee}
-            label="Total rental amount"
-            value={totalAmount}
-            hint="Income from all bookings"
-          />
-
-          {/* New booking card */}
-          <div className="relative overflow-hidden rounded-3xl bg-[#0F3D3A] p-6 text-white shadow-[0_10px_30px_-12px_rgba(15,61,58,.5)]">
-            <Sparkles className="absolute right-5 top-5 text-[#F6D54A]/70" size={22} />
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#F6D54A] text-[#13211F]">
-              <CarFront size={22} />
-            </div>
-            <p className="mt-5 text-sm text-white/70">New booking</p>
-            <p className="mt-1 text-xl font-bold">Add a customer trip</p>
-            <button
-              onClick={() => navigate("/admin/booking")}
-              className="mt-4 inline-flex items-center gap-1 rounded-full bg-[#F6D54A] px-5 py-2 text-sm font-bold text-[#13211F] transition hover:brightness-95"
-            >
-              Create booking
-              <ArrowUpRight size={16} />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => navigate("/admin/finance")}
-            className="group relative overflow-hidden rounded-3xl border border-[#0F3D3A]/10 bg-white p-6 text-left shadow-[0_10px_30px_-12px_rgba(15,61,58,.25)] transition hover:-translate-y-1 hover:shadow-[0_16px_35px_-12px_rgba(15,61,58,.3)]"
-          >
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#0F3D3A] text-[#F6D54A]">
-              <Wallet size={22} />
-            </div>
-            <p className="mt-5 text-sm text-[#13211F]/60">Team earnings</p>
-            <p className="mt-1 text-xl font-extrabold text-[#0F3D3A]">
-              Manage finance
-            </p>
-            <p className="mt-1 text-sm text-[#13211F]/55">
-              View rental totals by user
-            </p>
-            <span className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-[#0F3D3A]">
-              {showFinance ? "Close finance" : "Open finance"}
-              <ArrowUpRight size={16} />
-            </span>
-          </button>
+  icon={IndianRupee}
+  label="Security deposits held"
+  value={
+    loading
+      ? "…"
+      : error
+        ? "—"
+        : inr(summary?.securityDeposit)
+  }
+  hint="Collected deposits awaiting refund"
+/>
+          <StatCard icon={AlertCircle} label="Pending payments" value={loading ? "…" : error ? "—" : bookings.filter(b => Number(b.pending) > 0).length} hint="Bookings with outstanding payments" />
         </section>
-
-        {/* Payment report */}
-        <section className="mt-5 grid gap-5 md:grid-cols-3">
-          <StatCard
-            icon={Wallet}
-            label="Received amount"
-            value={loading ? "…" : inr(summary?.receivedAmount)}
-            hint="Collected from customers"
-          />
-          <StatCard
-            icon={AlertCircle}
-            label="Pending amount"
-            value={loading ? "…" : inr(summary?.pendingAmount)}
-            hint="Still to be collected"
-          />
-          <StatCard
-            icon={IndianRupee}
-            label="Security deposits"
-            value={loading ? "…" : inr(summary?.securityDeposit)}
-            hint="Held across all bookings"
-          />
-        </section>
-
-        {showFinance && (
-          <section className={`${card} mt-8 p-5 md:p-7`}>
-            <div className="mb-5">
-              <h3 className="text-xl font-extrabold text-[#0F3D3A]">
-                Finance by user
-              </h3>
-              <p className="mt-1 text-sm text-[#13211F]/60">
-                Rental totals grouped by the user who created each booking.
-              </p>
-            </div>
-
-            {financeByUser.length === 0 ? (
-              <p className="rounded-2xl bg-[#E8F1EE] p-4 text-sm text-[#13211F]/60">
-                No booking finance to show yet.
-              </p>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {financeByUser.map((account) => (
-                  <div
-                    key={account.name}
-                    className="rounded-2xl border border-[#0F3D3A]/10 bg-white p-5"
-                  >
-                    <p className="font-bold text-[#0F3D3A]">{account.name}</p>
-                    <p className="mt-3 text-xs text-[#13211F]/55">
-                      Total rent · {account.bookings} booking
-                      {account.bookings === 1 ? "" : "s"}
-                    </p>
-                    <p className="mt-1 text-3xl font-extrabold text-[#0F3D3A]">
-                      {inr(account.total)}
-                    </p>
-                    <div className="mt-4 space-y-2 border-t border-[#0F3D3A]/10 pt-3 text-sm">
-                      <div className="flex justify-between">
-                        <span className="text-[#13211F]/60">Received</span>
-                        <span className="font-semibold">{inr(account.received)}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-[#13211F]/60">Pending</span>
-                        <span className="font-semibold text-[#9C3418]">
-                          {inr(account.pending)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
 
         {/* Recent bookings */}
         <section className={`${card} mt-8 p-5 md:p-7`}>
@@ -468,7 +377,7 @@ export default function AdminDashboard() {
           ) : viewMode === "calendar" ? (
             <div className="mt-6">
               {/* Calendar header */}
-              <div className="mb-6 flex items-center justify-between">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:mb-6">
                 <h3 className="text-xl font-extrabold text-[#0F3D3A]">{monthName}</h3>
                 <div className="flex gap-2">
                   <button
@@ -495,10 +404,10 @@ export default function AdminDashboard() {
               </div>
 
               {/* Weekdays + days */}
-              <div className="overflow-x-auto">
-                <div className="grid min-w-[640px] grid-cols-7 gap-2">
+              <div className="w-full min-w-0">
+  <div className="grid w-full min-w-0 grid-cols-7 gap-1 sm:gap-2">
                   {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
-                    <div key={day} className="py-2 text-center text-sm font-semibold text-[#13211F]/55">
+                    <div key={day} className="min-w-0 py-2 text-center text-[10px] font-semibold text-[#13211F]/55 sm:text-sm">
                       {day}
                     </div>
                   ))}
@@ -517,14 +426,14 @@ export default function AdminDashboard() {
                     return (
                       <div
                         key={day}
-                        className={`min-h-28 rounded-2xl p-2 ${
+                        className={`min-w-0 min-h-[76px] rounded-lg p-0.5 sm:min-h-28 sm:rounded-2xl sm:p-2 ${
                           dayBookings.length
                             ? "bg-[#F6D54A]/35"
                             : "bg-[#E8F1EE]/60"
                         } ${isToday ? "ring-2 ring-[#0F3D3A]" : ""}`}
                       >
                         <div
-                          className={`mb-2 flex h-7 w-7 items-center justify-center rounded-full text-sm ${
+                          className={`mb-1 flex h-5 w-5 items-center justify-center rounded-full text-[10px] sm:mb-2 sm:h-7 sm:w-7 sm:text-sm ${
                             isToday
                               ? "bg-[#0F3D3A] font-bold text-white"
                               : dayBookings.length
@@ -539,7 +448,8 @@ export default function AdminDashboard() {
                           <button
                             key={b.id}
                             onClick={() => setSelectedBooking(b)}
-                            className="mb-1 w-full truncate rounded-md bg-[#0F3D3A] px-1.5 py-1 text-left text-[10px] font-medium text-white hover:bg-[#145049]"
+                            className="mb-1 block w-full min-w-0 truncate rounded bg-[#0F3D3A] px-0.5 py-1 text-left text-[8px] font-medium text-white hover:bg-[#145049] sm:rounded-md sm:px-1.5 sm:text-[10px]"
+title={b.customer}
                           >
                             {b.customer}
                           </button>
@@ -606,7 +516,7 @@ export default function AdminDashboard() {
               <table className="w-full min-w-[1500px] text-left text-sm">
                 <thead className="text-[#0F3D3A]">
                   <tr className="bg-[#E8F1EE]">
-                    {["Action", "Booking ID", "Customer", "Pickup", "Return", "Days", "Going to", "Booking from", "Rent/day", "Total", "Received", "Pending", "ID proof", "Created by", "Created at", "Status"].map((h, i, arr) => (
+                    {["Action", "Booking ID", "Customer", "Pickup", "Return", "Days", "Going to", "Booking from", "Rent/day", "Total", "Received", "Pending", "Security Deposit", "ID proof", "Created by", "Created at", "Status"].map((h, i, arr) => (
                       <th
                         key={h}
                         className={`px-3 py-3 font-bold ${i === 0 ? "rounded-l-xl" : ""} ${i === arr.length - 1 ? "rounded-r-xl" : ""}`}
@@ -623,13 +533,19 @@ export default function AdminDashboard() {
                       className="border-b border-[#0F3D3A]/10 transition hover:bg-[#E8F1EE]/60"
                     >
                       <td className="px-3 py-4">
-                        <button
-                          onClick={() => openEdit(b)}
-                          className="flex items-center gap-1 rounded-full bg-[#F6D54A] px-3 py-1 text-xs font-bold text-[#13211F] transition hover:brightness-95"
-                        >
-                          <Pencil size={12} /> Edit
-                        </button>
-                      </td>
+  {Number(b.pending) === 0 && b.depositReturned ? (
+    <span className="whitespace-nowrap rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-700">
+      Completed
+    </span>
+  ) : (
+    <button
+      onClick={() => openEdit(b)}
+      className="flex items-center gap-1 rounded-full bg-[#F6D54A] px-3 py-1 text-xs font-bold text-[#13211F] transition hover:brightness-95"
+    >
+      <Pencil size={12} /> Edit
+    </button>
+  )}
+</td>
                       <td className="whitespace-nowrap px-3 py-4 font-mono text-xs font-bold text-[#0F3D3A]">{b.id}</td>
                       <td className="whitespace-nowrap px-3 py-4 font-semibold">{b.customer}</td>
                       <td className="whitespace-nowrap px-3 py-4 text-[#13211F]/75">{b.pickup}</td>
@@ -640,7 +556,29 @@ export default function AdminDashboard() {
                       <td className="whitespace-nowrap px-3 py-4 text-[#13211F]/75">{inr(b.rentPerDay)}</td>
                       <td className="whitespace-nowrap px-3 py-4 font-bold text-[#0F3D3A]">{inr(b.total)}</td>
                       <td className="whitespace-nowrap px-3 py-4 font-medium text-emerald-700">{inr(b.received)}</td>
-                      <td className={`whitespace-nowrap px-3 py-4 font-medium ${b.pending > 0 ? "text-[#E4572E]" : "text-[#13211F]/45"}`}>{inr(b.pending)}</td>
+                      <td className={`whitespace-nowrap px-3 py-4 font-medium ${b.pending > 0 ? "text-[#E4572E]" : "text-[#13211F]/45"}`}>
+  {inr(b.pending)}
+</td>
+
+<td className="whitespace-nowrap px-3 py-4">
+  <p className="font-bold text-[#0F3D3A]">
+    {inr(b.deposit)}
+  </p>
+
+  {b.depositReturned ? (
+    <span className="text-xs font-semibold text-emerald-700">
+      Refunded
+    </span>
+  ) : b.depositCollected ? (
+    <span className="text-xs font-semibold text-[#0F3D3A]">
+      Collected
+    </span>
+  ) : (
+    <span className="text-xs font-semibold text-[#E4572E]">
+      Not Collected
+    </span>
+  )}
+</td>
                       <td className="px-3 py-4">
                         {b.idProof ? (
                           <a href={b.idProof} target="_blank" rel="noopener noreferrer" className="font-medium text-[#0F3D3A] underline underline-offset-2 hover:text-[#145049]">View</a>
@@ -701,15 +639,84 @@ export default function AdminDashboard() {
                 className="mt-1.5 w-full rounded-2xl border-2 border-transparent bg-[#E8F1EE] px-4 py-3 outline-none transition focus:border-[#0F3D3A] focus:bg-white"
               />
 
-              <label className="mt-4 flex items-center gap-2 text-sm text-[#13211F]">
-                <input
-                  type="checkbox"
-                  checked={depositReturned}
-                  onChange={(e) => setDepositReturned(e.target.checked)}
-                  className="h-4 w-4 accent-[#0F3D3A]"
-                />
-                Security deposit returned
-              </label>
+              <div className="mt-5 rounded-2xl bg-[#E8F1EE] p-4">
+
+  <div className="flex items-center justify-between">
+    <p className="text-sm font-bold text-[#0F3D3A]">
+      Security Deposit
+    </p>
+
+    <p className="font-extrabold text-[#0F3D3A]">
+      {inr(editBooking.deposit)}
+    </p>
+  </div>
+
+  {!editBooking.depositCollected &&
+    !editBooking.depositReturned && (
+      <label className="mt-4 flex items-center gap-2 text-sm font-medium">
+        <input
+          type="checkbox"
+          checked={depositCollected}
+          onChange={(e) =>
+            setDepositCollected(e.target.checked)
+          }
+          className="h-4 w-4 accent-[#0F3D3A]"
+        />
+
+        Security deposit collected
+      </label>
+    )}
+
+  {editBooking.depositCollected &&
+    !editBooking.depositReturned && (
+      <>
+        <p className="mt-3 text-xs font-bold text-emerald-700">
+          ✓ Security deposit already collected
+        </p>
+
+        <label
+          className={`mt-4 flex items-center gap-2 text-sm font-medium ${
+            !canRefundDeposit
+              ? "cursor-not-allowed opacity-50"
+              : ""
+          }`}
+        >
+          <input
+            type="checkbox"
+            checked={depositReturned && canRefundDeposit}
+            disabled={!canRefundDeposit}
+            onChange={(e) =>
+              setDepositReturned(e.target.checked)
+            }
+            className="h-4 w-4 accent-[#0F3D3A]"
+          />
+
+          Refund security deposit
+        </label>
+
+        {!canRefundDeposit && (
+          <div className="mt-2 space-y-1 text-xs text-[#E4572E]">
+
+            {!isFullPayment && (
+              <p>• Full rental payment is required.</p>
+            )}
+
+            {!isReturnPeriodCompleted && (
+              <p>• Refund available 24 hours after scheduled return.</p>
+            )}
+
+          </div>
+        )}
+      </>
+    )}
+
+  {editBooking.depositReturned && (
+    <p className="mt-3 text-sm font-bold text-emerald-700">
+      ✓ Security deposit refunded
+    </p>
+  )}
+
+</div>
 
               {saveError && (
                 <p role="alert" className="mt-3 text-sm font-medium text-[#9C3418]">{saveError}</p>
