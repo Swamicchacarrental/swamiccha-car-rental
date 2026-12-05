@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-scroll";
-import { useNavigate } from "react-router-dom";
+
 import { Menu } from "lucide-react";
 import { motion } from "framer-motion";
 
@@ -12,7 +12,7 @@ export default function Navbar() {
 const [isScrolled, setIsScrolled] = useState(false);
 const [mobileOpen, setMobileOpen] = useState(false);
 
-const navigate = useNavigate();
+
 
 useEffect(() => {
 const handleScroll = () => {
@@ -42,20 +42,22 @@ className={`fixed top-0 left-0 z-50 w-full transition-all duration-500 ${
 
 
       {/* Logo */}
-      <button
-        type="button"
-        onClick={() => navigate("/admin/login")}
-        aria-label="Swamiccha Car Rental"
-        className="cursor-pointer"
-      >
-        <motion.img
-          src={logo}
-          alt="Swamiccha Car Rental"
-          whileHover={{ scale: 1.05 }}
-          transition={{ duration: 0.3 }}
-          className="h-14 md:h-16 w-auto object-contain"
-        />
-      </button>
+    <button
+  type="button"
+  onClick={() =>
+    window.scrollTo({ top: 0, behavior: "smooth" })
+  }
+  aria-label="Swamiccha Car Rental - Home"
+  className="cursor-pointer"
+>
+  <motion.img
+    src={logo}
+    alt="Swamiccha Car Rental"
+    whileHover={{ scale: 1.05 }}
+    transition={{ duration: 0.3 }}
+    className="h-14 md:h-16 w-auto object-contain"
+  />
+</button>
 
       {/* Desktop Menu */}
       <nav className="hidden lg:flex items-center gap-10">
