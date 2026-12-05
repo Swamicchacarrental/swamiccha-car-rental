@@ -15,7 +15,10 @@ import FinanceDashboard from "./pages/FinanceDashboard";
 import BookingForm from "./pages/BookingForm";
 
 function App() {
-const [loading, setLoading] = useState(true);
+  const isAdminDomain =
+    window.location.hostname === "admin.swamichhacarrental.in";
+
+  const [loading, setLoading] = useState(false);
 
 useEffect(() => {
 const timer = setTimeout(() => {
@@ -34,7 +37,16 @@ return ( <AnimatePresence mode="wait"> <Loader /> </AnimatePresence>
 }
 
 return ( <BrowserRouter> <Routes>
-<Route path="/" element={<Home />} />
+<Route
+  path="/"
+  element={
+    isAdminDomain ? (
+      <Navigate to="/admin/login" replace />
+    ) : (
+      <Home />
+    )
+  }
+/>
 
 
     <Route
